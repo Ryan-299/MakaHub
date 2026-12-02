@@ -157,18 +157,19 @@ export const WelcomeView: React.FC = () => {
           </div>
         </div>
 
-        {/* 5. Bottom Tagline: FIND · CONNECT · MOVE IN */}
+
+        {/* 5. Bottom Tagline: Karibu Nyumbani. */}
         <footer className="w-full mt-5 sm:mt-6 pb-2 flex justify-center">
           <span
-            className={`font-body text-[11px] sm:text-xs font-semibold tracking-[0.24em] sm:tracking-[0.28em] uppercase ${isDark ? 'text-neutral-500' : 'text-neutral-400'
-              }`}
+            className="text-[15px] italic font-normal text-[#111111] dark:text-[#F5F1E8]"
             style={{
-              fontFamily: "'Manrope', 'Plus Jakarta Sans', system-ui, sans-serif"
+              fontFamily: "Georgia, 'Times New Roman', serif",
             }}
           >
-            FIND &middot; CONNECT &middot; MOVE IN
+            Karibu <span className="text-[#A7794E] dark:text-[#C49A6C]">Nyumbani.</span>
           </span>
         </footer>
+
       </div>
     </main >
   );

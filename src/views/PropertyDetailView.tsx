@@ -1624,11 +1624,13 @@ border border-[#E7DED2] dark:border-neutral-800
         </div>
       )}
 
+
       {/* Mobile Property Action Bar */}
       {!isOwner && (
-        <div className="md:hidden fixed bottom-14 left-0 right-0 z-[9999] bg-[#F8F3EB]/95 dark:bg-[#111111]/95 backdrop-blur-xl border-t border-[#E4D8C8] dark:border-[#2A2A2A] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
-          <div className="flex items-center gap-3 max-w-xl mx-auto">
+        <div className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-0 right-0 z-[9999] bg-[#F8F3EB]/98 dark:bg-[#111111]/98 backdrop-blur-xl border-t border-[#E4D8C8] dark:border-[#2A2A2A] px-3 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.35)]">
+          <div className="flex items-center gap-2.5 max-w-xl mx-auto">
 
+            {/* Call Button */}
             <button
               type="button"
               onClick={() => {
@@ -1637,28 +1639,33 @@ border border-[#E7DED2] dark:border-neutral-800
                 }
               }}
               disabled={!property.lister.phone}
-
-              className="flex-1 h-10 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold text-[#8B6B43] dark:text-[#C49A6C] bg-[#F7F3EC] dark:bg-[#1C1C1C] border border-[#E7DED2] dark:border-neutral-700 shadow-[3px_3px_7px_rgba(28,22,16,0.12),-3px_-3px_7px_rgba(255,255,255,0.95)] dark:shadow-[3px_3px_7px_rgba(0,0,0,0.45),-2px_-2px_5px_rgba(255,255,255,0.03)] active:shadow-inner active:scale-[0.98] transition-all disabled:opacity-40"
-
+              className="flex-1 min-w-0 h-12 rounded-xl flex items-center justify-center gap-2 px-2 text-sm font-semibold bg-[#C49A6C] text-[#111111] shadow-sm active:scale-[0.98] transition-all disabled:opacity-40"
             >
-              <Phone className="w-5 h-5" />
+              <Phone className="w-5 h-5 shrink-0" />
               <span>Call</span>
             </button>
 
+            {/* Enquiry / Booking Button */}
             <button
               type="button"
               onClick={bnb ? scrollToBnbBooking : handleDirectEnquiry}
-
-              className={`${bnb ? 'flex-[2]' : 'flex-1'} h-10 rounded-xl flex items-center justify-center gap-2 text-xs font-semibold text-[#8B6B43] dark:text-[#C49A6C] bg-[#F7F3EC] dark:bg-[#1C1C1C] border border-[#E7DED2] dark:border-neutral-700 shadow-[3px_3px_7px_rgba(28,22,16,0.12),-3px_-3px_7px_rgba(255,255,255,0.95)] dark:shadow-[3px_3px_7px_rgba(0,0,0,0.45),-2px_-2px_5px_rgba(255,255,255,0.03)] active:shadow-inner active:scale-[0.98] transition-all`}
-
+              className={`${bnb ? 'flex-[2]' : 'flex-1'} min-w-0 h-12 rounded-xl flex items-center justify-center gap-2 px-2 text-xs sm:text-sm font-semibold bg-[#191919] dark:bg-[#F7F5F1] text-white dark:text-[#111111] shadow-sm active:scale-[0.98] transition-all`}
             >
-              {bnb ? <CalendarDays className="w-5 h-5" /> : <MessageSquare className="w-5 h-5" />}
-              <span>{bnb ? 'Check dates' : 'Send Enquiry'}</span>
+              {bnb ? (
+                <CalendarDays className="w-5 h-5 shrink-0" />
+              ) : (
+                <MessageSquare className="w-5 h-5 shrink-0" />
+              )}
+
+              <span className="whitespace-nowrap">
+                {bnb ? 'Check dates' : 'Send Enquiry'}
+              </span>
             </button>
 
           </div>
         </div>
       )}
+
       {/* Contact Lister Modal */}
       {!isOwner && contactModalOpen && (
         <ContactListerModal

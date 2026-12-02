@@ -97,6 +97,21 @@ export const TenantHomeView: React.FC = () => {
   } = useApp();
   const activeTab = CATEGORY_TO_TAB[homeCategory];
   const setActiveTab = (tab: HomeTab) => setHomeCategory(TAB_TO_CATEGORY[tab]);
+
+  // The heading follows the tab: "Find your Next BnB" in BnB blue,
+  // "Find your Next Shop" in Commercial green, "Next Home" otherwise.
+  const headingWord: Record<HomeTab, string> = {
+    All: 'Next Home',
+    Rentals: 'Next Home',
+    BnBs: 'Next BnB',
+    Commercial: 'Next Shop',
+  };
+  const headingColor: Record<HomeTab, string> = {
+    All: 'text-[var(--rentike-bronze)]',
+    Rentals: 'text-[var(--rentike-bronze)]',
+    BnBs: 'text-[#2563EB] dark:text-[#60A5FA]',
+    Commercial: 'text-[#16A34A] dark:text-[#4ADE80]',
+  };
   // BnBs follow the search box, the location filters and the BnB filters.
   const availableBnbs = filteredBnbs;
   const showBnbFilterPill = activeTab === 'BnBs' && isBnbFilterActive;
@@ -247,7 +262,7 @@ export const TenantHomeView: React.FC = () => {
             id="seeker-main-heading"
             className="font-editorial font-serif text-3xl sm:text-4xl lg:text-[44px] leading-[1.05] tracking-[-0.02em] font-normal"
           >
-            Find your <span className="text-[var(--rentike-bronze)] font-bold">Next Home</span>
+            Find your <span className={`${headingColor[activeTab]} font-bold`}>{headingWord[activeTab]}</span>
           </h1>
 
 

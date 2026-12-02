@@ -268,17 +268,15 @@ export const SignInPrompt: React.FC = () => {
                         </button>
                     </div>
 
-                    {/* Brand tagline */}
 
+                    {/* Brand tagline */}
                     <span
-                        className={`mt-6 text-[11px] font-semibold uppercase tracking-[0.24em] sm:text-xs ${isDark ? 'text-neutral-500' : 'text-neutral-400'
-                            }`}
+                        className="mt-6 text-[15px] italic font-normal text-[#111111] dark:text-[#F5F1E8]"
                         style={{
-                            fontFamily:
-                                "'Manrope', 'Plus Jakarta Sans', system-ui, sans-serif",
+                            fontFamily: "Georgia, 'Times New Roman', serif",
                         }}
                     >
-                        FIND &middot; CONNECT &middot; MOVE IN
+                        Karibu <span className="text-[#A7794E] dark:text-[#C49A6C]">Nyumbani.</span>
                     </span>
                 </div>
             </div>
