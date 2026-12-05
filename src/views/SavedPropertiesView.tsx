@@ -2,11 +2,13 @@ import React from 'react';
 import { Heart, ArrowLeft, Search, Building, Sun, Moon } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PropertyCard } from '../components/PropertyCard';
+import { BnbCard } from '../components/BnbCard';
 
 export const SavedPropertiesView: React.FC = () => {
   const {
     savedProperties = [],
     setCurrentView,
+    setSelectedPropertyId,
     resolvedTheme,
     toggleTheme
   } = useApp();
@@ -32,7 +34,7 @@ export const SavedPropertiesView: React.FC = () => {
                 <span className="text-[var(--rentike-bronze)]">Properties</span>
               </h1>
               <p className="text-xs sm:text-sm font-sans text-neutral-500 dark:text-[#A3A3A3] mt-0.5">
-                {savedProperties.length} saved rental {savedProperties.length === 1 ? 'property' : 'properties'}
+                {savedProperties.length} saved {savedProperties.length === 1 ? 'property' : 'properties'}
               </p>
             </div>
           </div>
@@ -91,9 +93,20 @@ export const SavedPropertiesView: React.FC = () => {
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 md:gap-5 lg:gap-6 font-sans">
-            {savedProperties.map((prop) => (
-              <PropertyCard key={prop.id} property={prop} />
-            ))}
+            {savedProperties.map((prop) =>
+              prop.type === 'BnB' ? (
+                <BnbCard
+                  key={prop.id}
+                  property={prop}
+                  onOpen={() => {
+                    setSelectedPropertyId(prop.id);
+                    setCurrentView('property-detail');
+                  }}
+                />
+              ) : (
+                <PropertyCard key={prop.id} property={prop} />
+              )
+            )}
           </div>
         )}
       </div>
