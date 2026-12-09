@@ -3,6 +3,7 @@ import { SearchBar } from '../components/SearchBar';
 import { PropertyCard } from '../components/PropertyCard';
 import { BnbCard } from '../components/BnbCard';
 import { useApp, type HomeCategory } from '../context/AppContext';
+import { useHomeTour } from '../components/useHomeTour';
 import {
   Map,
   SlidersHorizontal,
@@ -95,6 +96,9 @@ export const TenantHomeView: React.FC = () => {
     resolvedTheme,
     toggleTheme,
   } = useApp();
+  // First-visit guide (shown once per device, after listings load).
+  useHomeTour(!isPropertiesLoading, Boolean(currentUser));
+
   const activeTab = CATEGORY_TO_TAB[homeCategory];
   const setActiveTab = (tab: HomeTab) => setHomeCategory(TAB_TO_CATEGORY[tab]);
 
@@ -269,7 +273,7 @@ export const TenantHomeView: React.FC = () => {
 
 
           {/* 8. Search + Filter Area (Slim, elegant, 46-50px height) */}
-          <div className="mt-5 w-full max-w-5xl">
+          <div id="tour-search" className="mt-5 w-full max-w-5xl">
             <SearchBar
               mode="home"
               showFiltersButton={true}
@@ -282,7 +286,7 @@ export const TenantHomeView: React.FC = () => {
 
 
           {/* Property Category Tabs */}
-          <div className="mt-4 flex w-full gap-2 overflow-x-auto pb-1">
+          <div id="tour-tabs" className="mt-4 flex w-full gap-2 overflow-x-auto pb-1">
             {(['All', 'Rentals', 'BnBs', 'Commercial'] as const).map((tab) => {
               const TabIcon = {
                 All: LayoutGrid,
@@ -442,6 +446,7 @@ export const TenantHomeView: React.FC = () => {
                 propertiesNearYou.map((prop) => (
                   <div
                     key={`near-${prop.id}`}
+                    data-tour="listing-card"
                     className="flex-none w-[64%] sm:w-[280px] snap-start md:w-auto md:min-w-0 md:snap-none"
                   >
                     {prop.type === 'BnB' ? (
@@ -541,6 +546,7 @@ export const TenantHomeView: React.FC = () => {
                   newlyListed.map((prop) => (
                     <div
                       key={prop.id}
+                      data-tour="listing-card"
                       className="flex-none w-[64%] sm:w-[280px] snap-start"
                     >
                       <PropertyCard property={prop} />
@@ -577,6 +583,7 @@ export const TenantHomeView: React.FC = () => {
                 {availableBnbs.map((bnb) => (
                   <div
                     key={bnb.id}
+                    data-tour="listing-card"
                     className="flex-none w-[64%] sm:w-[280px] snap-start"
                   >
                     <BnbCard

@@ -112,6 +112,7 @@ export const MobileNavbar: React.FC = () => {
             <button
               type="button"
               id="mobile-nav-map-btn"
+              data-tour="nav-map"
               onClick={() => {
                 setSelectedPropertyId(null);
                 setCurrentView('map-explore');
@@ -127,6 +128,7 @@ export const MobileNavbar: React.FC = () => {
 
             <button
               type="button"
+              data-tour="nav-saved"
               onClick={() => setCurrentView('saved')}
               className={`relative flex flex-col items-center justify-center min-w-[58px] px-2 py-1.5 rounded-2xl text-xs font-semibold transition-all ${currentView === 'saved'
                 ? 'text-[var(--rentike-bronze)] bg-[#F8F3EB] dark:bg-[#181818] shadow-[4px_4px_10px_rgba(0,0,0,0.10)]'
