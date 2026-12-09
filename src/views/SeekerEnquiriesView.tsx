@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ListerEnquiry } from '../types';
+import { useMessagesTour } from '../components/useMessagesTour';
 
 export const SeekerEnquiriesView: React.FC = () => {
   const {
@@ -169,6 +170,9 @@ export const SeekerEnquiriesView: React.FC = () => {
   // Find active enquiry
   const activeEnquiry =
     seekerEnquiries.find((e) => e.id === selectedEnquiryId) || null;
+
+  // First-visit guide to the three message tabs (only on the list, not inside a chat).
+  useMessagesTour(!activeEnquiry && Boolean(currentUser));
 
   // Mark as read when active enquiry changes
   useEffect(() => {
@@ -453,6 +457,7 @@ export const SeekerEnquiriesView: React.FC = () => {
               <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#F1EBE3] dark:bg-[#151515] border border-[#E7DDD1] dark:border-[#202020] shadow-[inset_3px_3px_7px_rgba(165,140,115,0.18),inset_-3px_-3px_7px_rgba(255,255,255,0.9)] dark:shadow-[inset_3px_3px_7px_rgba(0,0,0,0.65),inset_-3px_-3px_7px_rgba(255,255,255,0.035)]">
                 <button
                   type="button"
+                  id="tour-msg-inbox"
                   onClick={() => setMessageTab('inbox')}
                   className={`py-2.5 rounded-xl text-xs font-semibold transition-all ${messageTab === 'inbox'
                     ? 'text-[var(--rentike-bronze)] bg-[#F8F3EB] dark:bg-[#1B1B1B] shadow-[4px_4px_8px_rgba(174,150,125,0.22),-3px_-3px_7px_rgba(255,255,255,0.95)] dark:shadow-[4px_4px_8px_rgba(0,0,0,0.65),-3px_-3px_7px_rgba(255,255,255,0.045)]'
@@ -472,6 +477,7 @@ export const SeekerEnquiriesView: React.FC = () => {
 
                 <button
                   type="button"
+                  id="tour-msg-activity"
                   onClick={() => setMessageTab('activity')}
                   className={`py-2.5 rounded-xl text-xs font-semibold transition-all ${messageTab === 'activity'
                     ? 'text-[var(--rentike-bronze)] bg-[#F8F3EB] dark:bg-[#1B1B1B] shadow-[4px_4px_8px_rgba(174,150,125,0.22),-3px_-3px_7px_rgba(255,255,255,0.95)] dark:shadow-[4px_4px_8px_rgba(0,0,0,0.65),-3px_-3px_7px_rgba(255,255,255,0.045)]'
@@ -491,6 +497,7 @@ export const SeekerEnquiriesView: React.FC = () => {
 
                 <button
                   type="button"
+                  id="tour-msg-system"
                   onClick={() => setMessageTab('system')}
                   className={`py-2.5 rounded-xl text-xs font-semibold transition-all ${messageTab === 'system'
                     ? 'text-[var(--rentike-bronze)] bg-[#F8F3EB] dark:bg-[#181818] shadow-[4px_4px_10px_rgba(0,0,0,0.10)]'
@@ -513,6 +520,7 @@ export const SeekerEnquiriesView: React.FC = () => {
             {unreadListerChats > 0 && (
               <button
                 type="button"
+                id="tour-msg-lister-banner"
                 onClick={() => {
                   switchUserMode('lister');
                   setMessageTab('inbox');
