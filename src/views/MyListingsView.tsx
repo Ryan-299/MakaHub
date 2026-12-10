@@ -27,6 +27,7 @@ import { useApp } from '../context/AppContext';
 import { PropertyListing } from '../types';
 import { VacancyManagerModal } from '../components/VacancyManagerModal';
 import { BnbAvailabilityModal } from '../components/BnbAvailabilityModal';
+import { useMyListingsTour } from '../components/useListerTours';
 
 const ListingCardImage: React.FC<{
   src?: string;
@@ -103,6 +104,9 @@ export const MyListingsView: React.FC = () => {
     toggleTheme
   } = useApp();
   const isDark = resolvedTheme === 'dark';
+
+  // First-visit guide (waits until the lister has at least one listing).
+  useMyListingsTour(listerListings.length > 0);
 
   const [selectedForVacancy, setSelectedForVacancy] = useState<PropertyListing | null>(null);
   const [propertyToDelete, setPropertyToDelete] = useState<PropertyListing | null>(null);
@@ -318,6 +322,7 @@ export const MyListingsView: React.FC = () => {
         {/* Filter Tabs — Rentike Neumorphic Design */}
         {listerListings.length > 0 && (
           <div
+            id="tour-listings-filters"
             className="
       flex items-center gap-2
       overflow-x-auto pb-3
@@ -646,6 +651,7 @@ ${isRejected
                         {/* Neumorphic Edit Listing button */}
                         <button
                           type="button"
+                          data-tour="listings-edit"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleEdit(prop.id);
@@ -675,6 +681,7 @@ ${isRejected
                         {/* Neumorphic Availability button */}
                         <button
                           type="button"
+                          data-tour="listings-availability"
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedForVacancy(prop);
@@ -707,7 +714,7 @@ text-white dark:text-white
 
 
 
-                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <div data-tour="listings-preview-row" className="flex items-center justify-between gap-2 pt-0.5">
                         <button
                           type="button"
                           onClick={(e) => {

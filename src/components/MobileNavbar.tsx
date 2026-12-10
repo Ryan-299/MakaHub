@@ -206,6 +206,7 @@ export const MobileNavbar: React.FC = () => {
             {/* My Listings */}
             <button
               type="button"
+              data-tour="nav-listings"
               onClick={() => setCurrentView('my-listings')}
               className={`flex flex-col items-center justify-center min-w-[58px] px-2 py-1.5 rounded-2xl text-xs font-semibold cursor-pointer transition-all duration-200 ${currentView === 'my-listings'
                 ? 'text-[var(--rentike-bronze)] bg-[#F8F3EB] dark:bg-[#181818] shadow-[4px_4px_10px_rgba(0,0,0,0.12),-3px_-3px_8px_rgba(255,255,255,0.8)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.55)]'
@@ -232,6 +233,7 @@ export const MobileNavbar: React.FC = () => {
             {/* Enquiries */}
             <button
               type="button"
+              data-tour="nav-lister-messages"
               onClick={() => setCurrentView('lister-enquiries')}
               className={`relative flex flex-col items-center justify-center min-w-[58px] px-2 py-1.5 rounded-2xl text-xs font-semibold cursor-pointer transition-all duration-200 ${currentView === 'lister-enquiries'
                 ? 'text-[var(--rentike-bronze)] bg-[#F8F3EB] dark:bg-[#181818] shadow-[4px_4px_10px_rgba(0,0,0,0.12),-3px_-3px_8px_rgba(255,255,255,0.8)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.55)]'

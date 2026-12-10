@@ -21,6 +21,7 @@ import { useApp } from '../context/AppContext';
 import { useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { readSchedule, isNightOpen, kenyaToday } from '../components/BnbBookingCard';
+import { useListerDashboardTour } from '../components/useListerTours';
 
 const AnimatedCount: React.FC<{ value: number; duration?: number }> = ({
   value,
@@ -96,6 +97,9 @@ export const ListerDashboardView: React.FC = () => {
   }, [roleIsBnbHost]);
 
   const isBnbHost = showSideSwitch ? dashboardSide === 'bnbs' : roleIsBnbHost;
+
+  // First-visit guide to the dashboard.
+  useListerDashboardTour(Boolean(currentUser), isBnbHost);
 
   // Only the listings on the side being shown.
   const sideListings = useMemo(
@@ -319,6 +323,7 @@ export const ListerDashboardView: React.FC = () => {
         {/* Rentals | BnBs switch: only for listers who own both */}
         {showSideSwitch && (
           <div
+            id="tour-dash-switch"
             role="tablist"
             aria-label="Dashboard view"
             className="inline-flex items-center gap-2"
@@ -349,7 +354,7 @@ export const ListerDashboardView: React.FC = () => {
         )}
 
         {/* 34. SUMMARY STATISTICS TILES (Active Listings, Total Vacancies, Views This Month, Enquiries) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div id="tour-dash-stats" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Tile 1: Active Listings (Clickable -> My Listings / Active) */}
           <button
             type="button"
