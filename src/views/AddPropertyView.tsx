@@ -22,7 +22,9 @@ import {
   RefreshCw,
   CalendarDays,
   Clock3,
-  ChevronDown
+  ChevronDown,
+  House,
+  BedDouble
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PropertyType } from '../types';
@@ -284,6 +286,17 @@ export const AddPropertyView: React.FC = () => {
   );
 
   const isBnB = selectedUnitTypes.includes('BnB');
+
+  // New listings: "You're listing a rental / BnB" check before submitting.
+  const formRef = useRef<HTMLFormElement>(null);
+  const [typeConfirmOpen, setTypeConfirmOpen] = useState(false);
+  const typeConfirmedRef = useRef(false);
+  // After "No, it's a rental": move the BnB photos to the rental type picked next.
+  const pendingBnbMediaRef = useRef(false);
+  const [typeSwitchNote, setTypeSwitchNote] = useState<{
+    where: 'type' | 'pricing';
+    text: string;
+  } | null>(null);
 
   const [description, setDescription] = useState(
     () => editingProperty?.description || ''
@@ -568,6 +581,76 @@ export const AddPropertyView: React.FC = () => {
   const [mixedUnitMedia, setMixedUnitMedia] = useState<
     Record<string, UnitMedia>
   >({});
+
+  const scrollToElement = (id: string) => {
+    window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
+
+  // "Yes, it's a rental / BnB": carry on and submit.
+  const handleConfirmListingType = () => {
+    typeConfirmedRef.current = true;
+    setTypeConfirmOpen(false);
+    formRef.current?.requestSubmit();
+  };
+
+  // "No, it's a BnB": switch the form to a BnB, keeping the details that
+  // mean the same thing (name, location, pin, phone, cover and unit photos).
+  const handleSwitchToBnb = () => {
+    const rentalTypes = selectedUnitTypes.filter((unitType) => unitType !== 'BnB');
+
+    setMixedUnitMedia((previous) => {
+      if ((previous['BnB']?.images.length ?? 0) > 0) return previous;
+
+      const sources = rentalTypes
+        .map((unitType) => previous[unitType])
+        .filter((media): media is UnitMedia => Boolean(media));
+
+      if (sources.length === 0) return previous;
+
+      const withVideo = sources.find((media) => media.videoUrl);
+
+      return {
+        ...previous,
+        BnB: {
+          images: sources.flatMap((media) => media.images).slice(0, 10),
+          photoFiles: sources.flatMap((media) => media.photoFiles).slice(0, 10),
+          videoUrl: withVideo?.videoUrl ?? null,
+          videoFile: withVideo?.videoFile ?? null,
+        },
+      };
+    });
+
+    setSelectedUnitTypes(['BnB']);
+    setType('BnB');
+    setActiveUnitType('BnB');
+    typeConfirmedRef.current = true;
+    setTypeConfirmOpen(false);
+    setPhotoError(null);
+    setTypeSwitchNote({
+      where: 'pricing',
+      text: 'Switched to BnB. Add your nightly price, guests and dates, then submit again.',
+    });
+    scrollToElement('listing-type-switch-note');
+  };
+
+  // "No, it's a rental": a BnB doesn't say which kind of rental it is, so
+  // open the type list for the host to pick one.
+  const handleSwitchToRental = () => {
+    typeConfirmedRef.current = true;
+    pendingBnbMediaRef.current = (mixedUnitMedia['BnB']?.images.length ?? 0) > 0;
+    setTypeConfirmOpen(false);
+    setPhotoError(null);
+    setSelectedUnitTypes([]);
+    setActiveUnitType('');
+    setPropertyTypeDropdownOpen(true);
+    setTypeSwitchNote({
+      where: 'type',
+      text: 'Pick the type of rental (bedsitter, 1 bedroom and so on). Your photos will move to it.',
+    });
+    scrollToElement('property-type-label');
+  };
 
   // Existing unit photographs are managed separately from the building cover.
   // This applies only when editing an existing single-unit property.
@@ -1293,6 +1376,12 @@ export const AddPropertyView: React.FC = () => {
 
     if (isSubmitting) return;
 
+    // New listing: confirm rental or BnB once before submitting.
+    if (!isEditMode && selectedUnitTypes.length > 0 && !typeConfirmedRef.current) {
+      setTypeConfirmOpen(true);
+      return;
+    }
+
     // Room types have their own dates (checked when the room types are
     // checked below). These checks are for a single-price BnB.
     if (
@@ -1365,8 +1454,8 @@ export const AddPropertyView: React.FC = () => {
     if (isEditMode && editingProperty && (editingProperty.type === 'BnB') !== isBnB) {
       setPhotoError(
         editingProperty.type === 'BnB'
-          ? "A BnB can't be changed into a rental. Delete it and create a new listing instead."
-          : "A rental can't be changed into a BnB. Delete it and create a new BnB listing instead."
+          ? "A BnB can't be switched to a rental here. List it again as a new rental, then delete this BnB."
+          : "A rental can't be switched to a BnB here. List it again as a new BnB, then delete this rental."
       );
       return;
     }
@@ -2320,7 +2409,7 @@ export const AddPropertyView: React.FC = () => {
             </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-8">
+          <form ref={formRef} onSubmit={handleSubmit} className="space-y-8">
 
 
             {/* Property type */}
@@ -2417,6 +2506,27 @@ export const AddPropertyView: React.FC = () => {
                             // Preserve the final selection once one has been chosen.
                             if (next.length === 0) return;
 
+                            // Switching between rental and BnB asks the
+                            // "You're listing..." question again on submit.
+                            if (
+                              selectedUnitTypes.length > 0 &&
+                              next.includes('BnB') !== selectedUnitTypes.includes('BnB')
+                            ) {
+                              typeConfirmedRef.current = false;
+                            }
+
+                            // After "No, it's a rental": the BnB photos move to the picked type.
+                            if (pendingBnbMediaRef.current && !next.includes('BnB')) {
+                              const target = next[0];
+                              pendingBnbMediaRef.current = false;
+                              setTypeSwitchNote(null);
+                              setMixedUnitMedia((previous) =>
+                                (previous[target]?.images.length ?? 0) > 0 || !previous['BnB']
+                                  ? previous
+                                  : { ...previous, [target]: previous['BnB'] }
+                              );
+                            }
+
                             setSelectedUnitTypes(next);
 
                             // Preserve compatibility with existing single-unit listings.
@@ -2498,6 +2608,12 @@ export const AddPropertyView: React.FC = () => {
                   </div>
                 )}
               </div>
+
+              {typeSwitchNote?.where === 'type' && (
+                <p className="mt-3 rounded-xl bg-[#F0E8DC] dark:bg-[#302820] px-4 py-3 text-xs font-medium text-[#8B6B43] dark:text-[#D8B38A]">
+                  {typeSwitchNote.text}
+                </p>
+              )}
             </div>
 
 
@@ -2971,6 +3087,15 @@ export const AddPropertyView: React.FC = () => {
 
 
             {/* Section 5: Monthly Rent & Move-In Costs (KSh) */}
+
+            {typeSwitchNote?.where === 'pricing' && (
+              <p
+                id="listing-type-switch-note"
+                className="rounded-xl bg-[#E6F1FB] dark:bg-[#0C2A47] px-4 py-3 text-xs font-medium text-[#185FA5] dark:text-[#85B7EB]"
+              >
+                {typeSwitchNote.text}
+              </p>
+            )}
 
             <h2 className="text-lg font-bold text-[#242424] dark:text-[#F5F1E8] mb-4">
 
@@ -4611,6 +4736,81 @@ export const AddPropertyView: React.FC = () => {
           </form>
         )}
       </div>
+
+      {/* "You're listing a rental / BnB" check (new listings only) */}
+      {typeConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center bg-black/50 p-3 sm:p-4"
+          onClick={() => setTypeConfirmOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="listing-type-confirm-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-[#E2D3C2] dark:border-[#38322D] bg-[#F8F5EF] dark:bg-[#181818] p-5 shadow-2xl mb-[env(safe-area-inset-bottom)]"
+          >
+            <div className="flex items-center gap-3">
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${isBnB
+                  ? 'bg-[#E6F1FB] text-[#2563EB] dark:bg-[#0C2A47] dark:text-[#85B7EB]'
+                  : 'bg-[#F0E8DC] text-[#946B46] dark:bg-[#302820] dark:text-[#C49A6C]'
+                  }`}
+              >
+                {isBnB ? <BedDouble className="h-5 w-5" /> : <House className="h-5 w-5" />}
+              </span>
+              <h2
+                id="listing-type-confirm-title"
+                className="text-base font-bold text-[#242424] dark:text-[#F5F1E8]"
+              >
+                {isBnB
+                  ? "You're listing a BnB"
+                  : selectedUnitTypes.length > 1
+                    ? "You're listing rentals"
+                    : "You're listing a rental"}
+              </h2>
+            </div>
+
+            {!isBnB && (
+              <p className="mt-3 text-xs font-semibold text-[#8B6B43] dark:text-[#D8B38A]">
+                {selectedUnitTypes.join(', ')}
+              </p>
+            )}
+
+            <p className="mt-2 text-sm leading-relaxed text-[#5A534C] dark:text-[#A3A3A3]">
+              {isBnB
+                ? 'Guests pay per night for short stays. If tenants will rent it monthly, list it as a rental instead.'
+                : 'Tenants pay monthly and stay long term. If guests will stay by the night, list it as a BnB instead.'}
+            </p>
+
+            <button
+              type="button"
+              onClick={handleConfirmListingType}
+              className="mt-5 w-full rounded-xl bg-black dark:bg-white px-4 py-3 text-sm font-bold text-white dark:text-black"
+            >
+              {isBnB ? "Yes, it's a BnB" : "Yes, it's a rental"}
+            </button>
+
+            <button
+              type="button"
+              onClick={isBnB ? handleSwitchToRental : handleSwitchToBnb}
+              className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#E2D3C2] dark:border-[#38322D] px-4 py-3 text-sm font-semibold text-[#242424] dark:text-[#F5F1E8]"
+            >
+              {isBnB ? (
+                <>
+                  <House className="h-4 w-4 text-[#C49A6C]" />
+                  No, it's a rental
+                </>
+              ) : (
+                <>
+                  <BedDouble className="h-4 w-4 text-[#2563EB]" />
+                  No, it's a BnB
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
     </div >
   );
 };
