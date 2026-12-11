@@ -1439,9 +1439,6 @@ export const AddPropertyView: React.FC = () => {
         // Laptops guess from Wi-Fi and can be off by a kilometre or more.
         const accuracyMetres = position.coords.accuracy;
         const isRough = Number.isFinite(accuracyMetres) && accuracyMetres > 100;
-        const roughText = accuracyMetres >= 1000
-          ? `${(accuracyMetres / 1000).toFixed(1)} km`
-          : `${Math.round(accuracyMetres)} m`;
 
         setLat(myLat);
         setLng(myLng);
@@ -3700,6 +3697,24 @@ export const AddPropertyView: React.FC = () => {
                 ) : (
 
                   <div className="space-y-5">
+                    {selectedUnitTypes.length === 0 && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <p className="text-sm text-[#766B60] dark:text-[#A3A3A3]">
+                          Choose the property type in section 1 first, then add the rent here.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPropertyTypeDropdownOpen(true);
+                            scrollToElement('property-type-label');
+                          }}
+                          className="shrink-0 px-4 py-2.5 rounded-xl bg-[#946B46] hover:bg-[#7E5A3A] text-white text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Choose property type
+                        </button>
+                      </div>
+                    )}
+
                     {/* Horizontally scrollable unit-type tabs */}
                     <div className="flex gap-2 overflow-x-auto pb-2">
                       {selectedUnitTypes.map((unitType) => {
@@ -4319,6 +4334,24 @@ export const AddPropertyView: React.FC = () => {
                   </>
                 ) : (
                   <div className="space-y-5">
+                    {selectedUnitTypes.length === 0 && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <p className="text-sm text-[#766B60] dark:text-[#A3A3A3]">
+                          Choose the property type in section 1 first, then add the units here.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPropertyTypeDropdownOpen(true);
+                            scrollToElement('property-type-label');
+                          }}
+                          className="shrink-0 px-4 py-2.5 rounded-xl bg-[#946B46] hover:bg-[#7E5A3A] text-white text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Choose property type
+                        </button>
+                      </div>
+                    )}
+
                     {/* Unit-type tabs */}
                     <div className="flex gap-2 overflow-x-auto pb-2">
                       {selectedUnitTypes.map((unitType) => {
@@ -5127,7 +5160,7 @@ export const AddPropertyView: React.FC = () => {
       {/* "You're listing a rental / BnB" check (new listings only) */}
       {typeConfirmOpen && (
         <div
-          className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center bg-black/50 p-3 sm:p-4"
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 p-4"
           onClick={() => setTypeConfirmOpen(false)}
         >
           <div
@@ -5135,7 +5168,7 @@ export const AddPropertyView: React.FC = () => {
             aria-modal="true"
             aria-labelledby="listing-type-confirm-title"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl border border-[#E2D3C2] dark:border-[#38322D] bg-[#F8F5EF] dark:bg-[#181818] p-5 shadow-2xl mb-[env(safe-area-inset-bottom)]"
+            className="w-full max-w-sm rounded-2xl border border-[#E2D3C2] dark:border-[#38322D] bg-[#F8F5EF] dark:bg-[#181818] p-5 shadow-2xl"
           >
             <div className="flex items-center gap-3">
               <span
