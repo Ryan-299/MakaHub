@@ -230,7 +230,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
           <div className="flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-xs text-neutral-600 dark:text-[#A3A3A3] font-medium mb-2 sm:mb-3 font-sans">
             <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-neutral-400 dark:text-[#7D7D7D] shrink-0" />
             <span className="truncate">
-              {property.location.estate}, {property.location.subCounty}
+              {[property.location.estate, property.location.subCounty || property.location.county].filter(Boolean).join(', ')}
             </span>
             {realDistanceKm !== null && Number.isFinite(realDistanceKm) && (
               <span className="shrink-0 font-semibold text-neutral-700 dark:text-neutral-300">

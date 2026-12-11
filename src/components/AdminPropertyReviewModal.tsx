@@ -191,7 +191,7 @@ export const AdminPropertyReviewModal: React.FC<AdminPropertyReviewModalProps> =
                   3. Location Specification
                 </h4>
                 <p><strong className="text-neutral-900 dark:text-[#F5F5F5]">County:</strong> {property.location.county}</p>
-                <p><strong className="text-neutral-900 dark:text-[#F5F5F5]">Sub-County:</strong> {property.location.subCounty}</p>
+                <p><strong className="text-neutral-900 dark:text-[#F5F5F5]">Sub-County:</strong> {property.location.subCounty || '—'}</p>
                 <p><strong className="text-neutral-900 dark:text-[#F5F5F5]">Ward:</strong> {property.location.ward}</p>
                 <p><strong className="text-neutral-900 dark:text-[#F5F5F5]">Estate:</strong> {property.location.estate}</p>
                 {property.location.address && (

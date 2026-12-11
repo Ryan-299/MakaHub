@@ -751,7 +751,7 @@ export const AdminDashboardView: React.FC = () => {
                             </span>
                           </div>
                           <p className="text-xs text-neutral-500 dark:text-[#8A8A8A]">
-                            {prop.location.estate}, {prop.location.subCounty}, {prop.location.county}
+                            {[prop.location.estate, prop.location.subCounty, prop.location.county].filter(Boolean).join(', ')}
                           </p>
                           <p className="text-xs font-bold text-neutral-900 dark:text-[#F5F5F5] mt-1">
                             KSh {prop.monthlyRent.toLocaleString()} / mo • Listed by {prop.lister?.name || 'Lister'} ({prop.lister?.type || 'Owner'})

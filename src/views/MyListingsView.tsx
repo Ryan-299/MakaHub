@@ -556,7 +556,7 @@ ${isRejected
 
                         </div>
                         <p className="text-[10px] sm:text-xs text-neutral-500 dark:text-[#8A8A8A] line-clamp-1">
-                          {prop.location.estate}, {prop.location.ward}, {prop.location.subCounty}
+                          {[prop.location.estate, prop.location.ward, prop.location.subCounty || prop.location.county].filter(Boolean).join(', ')}
                         </p>
 
                         <p className="text-xs sm:text-sm font-extrabold text-neutral-950 dark:text-[#F5F5F5] pt-0.5">

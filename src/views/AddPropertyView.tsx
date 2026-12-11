@@ -24,12 +24,24 @@ import {
   Clock3,
   ChevronDown,
   House,
-  BedDouble
+  BedDouble,
+  Crosshair,
+  Loader2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PropertyType } from '../types';
 import { getCounties, getSubCountiesInCounty, getWardsInSubCounty } from '../utils/kenyaLocations';
-import { PropertyLocationPickerMap } from '../components/PropertyLocationPickerMap';
+import {
+  PropertyLocationPickerMap,
+  locationAreaKey,
+  type PickerMapFocus,
+  type PickerPinRequest
+} from '../components/PropertyLocationPickerMap';
+import {
+  reverseGeocodeKenya,
+  searchKenyanLocationsAndProperties,
+  type AutocompleteSuggestion
+} from '../utils/kenyaGeocoding';
 import {
   registerSubmittedMedia,
   revokeTemporaryMedia
@@ -309,9 +321,10 @@ export const AddPropertyView: React.FC = () => {
 
 
   // 2. Location Details
-  const [county, setCounty] = useState(() => editingProperty?.location?.county || 'Nairobi');
-  const [subCounty, setSubCounty] = useState(() => editingProperty?.location?.subCounty || 'Kasarani');
-  const [ward, setWard] = useState(() => editingProperty?.location?.ward || 'Clay City');
+  // No default area: the lister picks it, or "use my location" fills it.
+  const [county, setCounty] = useState(() => editingProperty?.location?.county || '');
+  const [subCounty, setSubCounty] = useState(() => editingProperty?.location?.subCounty || '');
+  const [ward, setWard] = useState(() => editingProperty?.location?.ward || '');
   const [estate, setEstate] = useState(() => editingProperty?.location?.estate || '');
 
   const [address, setAddress] = useState(
@@ -324,6 +337,18 @@ export const AddPropertyView: React.FC = () => {
   // True after a submit without a map pin: the map is outlined in red
   // with a short note under it until the host taps the map.
   const [locationMissing, setLocationMissing] = useState(false);
+
+  // Location helpers: estate suggestions, map moves, "I'm at the property".
+  const [estateFocused, setEstateFocused] = useState(false);
+  const [mapFocus, setMapFocus] = useState<PickerMapFocus | null>(null);
+  const [pinRequest, setPinRequest] = useState<PickerPinRequest | null>(null);
+  // County the pin sits in (free OpenStreetMap lookup), for the mismatch note.
+  const [pinCounty, setPinCounty] = useState<string | null>(null);
+  const [locatingMe, setLocatingMe] = useState(false);
+  const [locationNote, setLocationNote] = useState<{
+    tone: 'ok' | 'warn';
+    text: string;
+  } | null>(null);
 
   // 3. Pricing & Fees (All string-based to prevent leading zeros like "08000" and allow clean blanks)
   const [monthlyRent, setMonthlyRent] = useState<string>(() =>
@@ -1332,6 +1357,208 @@ export const AddPropertyView: React.FC = () => {
     setWard(newWard);
   };
 
+  // "Nakuru County" / "nakuru" / "Nakuru Town East Sub-County" -> plain key.
+  const normalizePlace = (value?: string | null) =>
+    (value || '')
+      .toLowerCase()
+      .replace(/\b(county|sub[\s-]?county|constituency|ward)\b/g, ' ')
+      .replace(/[^a-z0-9]/g, '');
+
+  // Only exact matches count: a wrong guess is worse than an empty box.
+  const matchPlaceName = (
+    options: Array<{ name: string }>,
+    ...candidates: Array<string | undefined>
+  ): string | null => {
+    for (const candidate of candidates) {
+      const key = normalizePlace(candidate);
+      if (!key) continue;
+      const hit = options.find((option) => normalizePlace(option.name) === key);
+      if (hit) return hit.name;
+    }
+    return null;
+  };
+
+  // Which county is the pin in? Looked up quietly after the pin settles,
+  // so the form can warn when it does not match the chosen county.
+  useEffect(() => {
+    if (typeof lat !== 'number' || typeof lng !== 'number') {
+      setPinCounty(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      reverseGeocodeKenya(lat, lng, controller.signal).then((place) => {
+        if (controller.signal.aborted) return;
+        setPinCounty(
+          place
+            ? matchPlaceName(counties, place.state, place.county, place.stateDistrict)
+            : null
+        );
+      });
+    }, 900);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lat, lng, counties]);
+
+  const pinOutsideCounty = Boolean(
+    pinCounty && county && normalizePlace(pinCounty) !== normalizePlace(county)
+  );
+
+  // "I'm at the property": pin the GPS spot, then fill what we can.
+  const handleUseMyLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationNote({
+        tone: 'warn',
+        text: "Location isn't available here. Pick your county and tap the map."
+      });
+      return;
+    }
+
+    setLocatingMe(true);
+    setLocationNote(null);
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const myLat = position.coords.latitude;
+        const myLng = position.coords.longitude;
+
+        setLat(myLat);
+        setLng(myLng);
+        setLocationMissing(false);
+        setPinRequest({ lat: myLat, lng: myLng, key: Date.now() });
+
+        const place = await reverseGeocodeKenya(myLat, myLng);
+        setLocatingMe(false);
+
+        if (!place) {
+          setLocationNote({
+            tone: 'warn',
+            text: 'Pinned. Pick your county and estate below.'
+          });
+          return;
+        }
+
+        const foundCounty = matchPlaceName(counties, place.state, place.county, place.stateDistrict);
+
+        if (foundCounty) {
+          let foundSub = matchPlaceName(
+            getSubCountiesInCounty(foundCounty),
+            place.county,
+            place.stateDistrict,
+            place.cityDistrict
+          );
+          let foundWard: string | null = null;
+
+          // A known estate (e.g. Kiamunyi) carries its confirmed sub-county.
+          if (place.estate) {
+            const known = searchKenyanLocationsAndProperties(place.estate, properties).find(
+              (suggestion) =>
+                suggestion.category === 'estate' &&
+                normalizePlace(suggestion.estate) === normalizePlace(place.estate) &&
+                normalizePlace(suggestion.county) === normalizePlace(foundCounty)
+            );
+
+            if (known) {
+              const knownSub = matchPlaceName(getSubCountiesInCounty(foundCounty), known.subCounty);
+              if (knownSub) {
+                foundSub = knownSub;
+                foundWard = matchPlaceName(getWardsInSubCounty(knownSub, foundCounty), known.ward);
+              }
+            }
+          }
+
+          setCounty(foundCounty);
+          setSubCounty(foundSub || '');
+          setWard(foundWard || '');
+        }
+
+        if (place.estate) {
+          setEstate(place.estate);
+        }
+
+        setLocationNote(
+          foundCounty || place.estate
+            ? { tone: 'ok', text: 'Pinned and filled in. Check the details.' }
+            : { tone: 'warn', text: 'Pinned. Pick your county and estate below.' }
+        );
+      },
+      () => {
+        setLocatingMe(false);
+        setLocationNote({
+          tone: 'warn',
+          text: "Couldn't get your location. Allow location access, or pick your county and tap the map."
+        });
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0
+      }
+    );
+  };
+
+  // Estate suggestions from Rentike's list of known estates and from
+  // estates already used on Rentike listings.
+  const estateSuggestions = useMemo<AutocompleteSuggestion[]>(() => {
+    if (!estateFocused || estate.trim().length < 2) return [];
+
+    const typed = estate.trim().toLowerCase();
+
+    return searchKenyanLocationsAndProperties(estate, properties)
+      .filter((suggestion) => suggestion.category === 'estate' && suggestion.estate)
+      .filter((suggestion) => suggestion.estate!.toLowerCase() !== typed)
+      .slice(0, 6);
+  }, [estate, estateFocused, properties]);
+
+  const handlePickEstate = (suggestion: AutocompleteSuggestion) => {
+    setEstate(suggestion.estate || estate);
+    setEstateFocused(false);
+
+    let nextCounty = county;
+    let nextSub = subCounty;
+    let nextWard = ward;
+
+    const foundCounty = matchPlaceName(counties, suggestion.county);
+
+    if (foundCounty) {
+      // Sub-county and ward are only filled when the estate data has them
+      // confirmed and they match the official lists exactly.
+      const foundSub = matchPlaceName(getSubCountiesInCounty(foundCounty), suggestion.subCounty);
+      const foundWard = foundSub
+        ? matchPlaceName(getWardsInSubCounty(foundSub, foundCounty), suggestion.ward)
+        : null;
+
+      if (foundCounty !== county) {
+        nextSub = '';
+        nextWard = '';
+      }
+
+      nextCounty = foundCounty;
+      if (foundSub) {
+        if (foundSub !== nextSub) nextWard = '';
+        nextSub = foundSub;
+      }
+      if (foundWard) nextWard = foundWard;
+
+      setCounty(nextCounty);
+      setSubCounty(nextSub);
+      setWard(nextWard);
+    }
+
+    setMapFocus({
+      lat: suggestion.lat,
+      lng: suggestion.lng,
+      zoom: 15,
+      key: Date.now(),
+      areaKey: locationAreaKey(nextCounty, nextSub, nextWard)
+    });
+  };
+
 
   const toggleAmenity = (item: string) => {
 
@@ -1618,7 +1845,7 @@ export const AddPropertyView: React.FC = () => {
           return;
         }
 
-        if (!name.trim() || !county || !subCounty || !ward || !estate.trim()) {
+        if (!name.trim() || !county || !estate.trim()) {
           setPhotoError('Complete the BnB name and location.');
           return;
         }
@@ -1740,7 +1967,7 @@ export const AddPropertyView: React.FC = () => {
         return;
       }
 
-      if (!name.trim() || !county || !subCounty || !ward || !estate.trim()) {
+      if (!name.trim() || !county || !estate.trim()) {
         setPhotoError('Complete the BnB name and location.');
         return;
       }
@@ -1912,7 +2139,7 @@ export const AddPropertyView: React.FC = () => {
         }
       }
 
-      if (!name.trim() || !county || !subCounty || !ward || !estate.trim()) {
+      if (!name.trim() || !county || !estate.trim()) {
         setPhotoError('Complete the building name and location.');
         return;
       }
@@ -2682,6 +2909,51 @@ export const AddPropertyView: React.FC = () => {
     "
               >
 
+                {/* I'm at the property: one tap fills the pin and the area */}
+                <div
+                  className="
+      rounded-xl p-3.5
+      bg-[#F0E5D8]/60 dark:bg-[#24201C]
+      border border-[#E2D3C2] dark:border-[#40362E]
+      flex flex-col sm:flex-row sm:items-center justify-between gap-3
+    "
+                >
+                  <p className="text-xs font-bold text-[#242424] dark:text-[#F5F1E8]">
+                    At the property right now?
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={handleUseMyLocation}
+                    disabled={locatingMe}
+                    className="
+      flex items-center justify-center gap-2 shrink-0
+      px-4 py-2.5 rounded-xl
+      bg-[#946B46] hover:bg-[#7E5A3A] text-white
+      text-xs font-semibold
+      shadow-[0_4px_10px_rgba(104,73,43,0.25)]
+      transition-all cursor-pointer
+      disabled:opacity-60 disabled:cursor-not-allowed
+    "
+                  >
+                    {locatingMe
+                      ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      : <Crosshair className="w-3.5 h-3.5" />}
+                    <span>{locatingMe ? 'Finding you...' : 'Use my location'}</span>
+                  </button>
+                </div>
+
+                {locationNote && (
+                  <p
+                    className={`-mt-2 text-xs font-medium ${locationNote.tone === 'ok'
+                      ? 'text-[#5E7B4C] dark:text-[#9FC28A]'
+                      : 'text-[#946B46] dark:text-[#E8BE92]'
+                      }`}
+                  >
+                    {locationNote.text}
+                  </p>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
 
                   {/* County */}
@@ -2772,7 +3044,7 @@ export const AddPropertyView: React.FC = () => {
                       id="subcounty-label"
                       className="block text-xs font-bold text-[#66513F] dark:text-[#D4C2B0] mb-1.5"
                     >
-                      Sub-County *
+                      Sub-County <span className="font-medium text-[#9A8B7A] dark:text-[#85796E]">(optional)</span>
                     </label>
 
                     <button
@@ -2866,7 +3138,7 @@ export const AddPropertyView: React.FC = () => {
                       id="ward-label"
                       className="block text-xs font-bold text-[#66513F] dark:text-[#D4C2B0] mb-1.5"
                     >
-                      Ward *
+                      Ward <span className="font-medium text-[#9A8B7A] dark:text-[#85796E]">(optional)</span>
                     </label>
 
                     <button
@@ -2959,14 +3231,27 @@ export const AddPropertyView: React.FC = () => {
                       )}
                   </div>
 
-                  {/* Estate */}
-                  <div>
-                    <label className="block text-xs font-bold text-neutral-700 dark:text-[#A3A3A3] mb-1">Estate / Area *</label>
+
+                  {/* Estate: picking a known estate fills county / sub-county */}
+                  <div className="relative">
+                    <label
+                      htmlFor="property-estate"
+                      className="block text-xs font-bold text-[#66513F] dark:text-[#D4C2B0] mb-1.5"
+                    >
+                      Estate / Area *
+                    </label>
                     <input
+                      id="property-estate"
                       type="text"
                       value={estate}
-                      onChange={(e) => setEstate(e.target.value)}
-                      placeholder="e.g. Seasons / Mirema / Kilimani"
+                      onChange={(e) => {
+                        setEstate(e.target.value);
+                        setEstateFocused(true);
+                      }}
+                      onFocus={() => setEstateFocused(true)}
+                      onBlur={() => window.setTimeout(() => setEstateFocused(false), 150)}
+                      autoComplete="off"
+                      placeholder="e.g. Milimani / Kiamunyi / Section 58"
                       className="
     w-full px-3.5 py-3 rounded-xl
     bg-[#F7F3EC] dark:bg-[#151515]
@@ -2981,6 +3266,43 @@ export const AddPropertyView: React.FC = () => {
   "
                       required
                     />
+
+                    {estateSuggestions.length > 0 && (
+                      <div
+                        role="listbox"
+                        className="
+        absolute left-0 right-0 top-[calc(100%+6px)]
+        z-50 max-h-56 overflow-y-auto
+        rounded-xl
+        bg-[#F7F3EC] dark:bg-[#181818]
+        border border-[#E2D3C2] dark:border-[#40362E]
+        shadow-[0_12px_30px_rgba(0,0,0,0.16)]
+        dark:shadow-[0_14px_35px_rgba(0,0,0,0.55)]
+      "
+                      >
+                        {estateSuggestions.map((suggestion) => (
+                          <button
+                            key={suggestion.id}
+                            type="button"
+                            role="option"
+                            aria-selected={false}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handlePickEstate(suggestion)}
+                            className="w-full flex items-start gap-2 px-3.5 py-3 text-left text-xs text-[#242424] dark:text-[#F5F1E8] hover:bg-[#F0E5D8] dark:hover:bg-[#24201C] transition-colors cursor-pointer"
+                          >
+                            <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#C49A6C]" />
+                            <span className="flex flex-col">
+                              <span className="font-semibold">{suggestion.estate}</span>
+                              <span className="text-[10px] text-[#766B60] dark:text-[#A3A3A3]">
+                                {[suggestion.subCounty, suggestion.county ? `${suggestion.county} County` : '']
+                                  .filter(Boolean)
+                                  .join(', ')}
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -3038,6 +3360,15 @@ export const AddPropertyView: React.FC = () => {
                       }
                       lat={lat}
                       lng={lng}
+                      focus={mapFocus}
+                      pinRequest={pinRequest}
+                      showLocateButton={false}
+                      onClear={() => {
+                        setLat(null);
+                        setLng(null);
+                        setPinCounty(null);
+                        setLocationNote(null);
+                      }}
                       onChange={(newLat, newLng) => {
                         setLat(newLat);
                         setLng(newLng);
@@ -3045,6 +3376,15 @@ export const AddPropertyView: React.FC = () => {
                       }}
                     />
                   </div>
+
+                  {pinOutsideCounty && (
+                    <p className="mt-2 flex items-start gap-1.5 text-xs font-medium text-[#946B46] dark:text-[#E8BE92]">
+                      <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                      <span>
+                        The pin looks like it's in {pinCounty} County, but you picked {county}. Move the pin or change the county.
+                      </span>
+                    </p>
+                  )}
 
                   {locationMissing && (
                     <p className="mt-2 text-sm font-semibold text-red-500">

@@ -246,15 +246,17 @@ export const KENYA_WARD_COORDS: Record<string, { lat: number; lng: number }> = {
   'nairobi:westlands:kangemi': { lat: -1.2639, lng: 36.7472 },
   'nairobi:westlands:mountain view': { lat: -1.2625, lng: 36.7361 },
 
-  // Nakuru Wards
+  // Nakuru Wards (official IEBC names: Nakuru Town East = Biashara, Kivumbini,
+  // Flamingo, Menengai, Nakuru East; Nakuru Town West = Barut, London,
+  // Kaptembwo, Kapkures, Rhoda, Shaabab)
   'nakuru:nakuru town east:biashara': { lat: -0.2833, lng: 36.0667 },
-  'nakuru:nakuru town east:flamingos': { lat: -0.2917, lng: 36.0833 },
+  'nakuru:nakuru town east:flamingo': { lat: -0.2917, lng: 36.0833 },
   'nakuru:nakuru town east:menengai': { lat: -0.2667, lng: 36.0667 },
   'nakuru:nakuru town east:kivumbini': { lat: -0.3000, lng: 36.0833 },
   'nakuru:nakuru town west:freehold': { lat: -0.2890, lng: 36.0620 },
-  'nakuru:nakuru town west:rhonda': { lat: -0.3167, lng: 36.0500 },
-  'nakuru:nakuru town west:kaptembwa': { lat: -0.3083, lng: 36.0333 },
-  'nakuru:nakuru town west:shabab': { lat: -0.2833, lng: 36.0500 },
+  'nakuru:nakuru town west:rhoda': { lat: -0.3167, lng: 36.0500 },
+  'nakuru:nakuru town west:kaptembwo': { lat: -0.3083, lng: 36.0333 },
+  'nakuru:nakuru town west:shaabab': { lat: -0.2833, lng: 36.0500 },
   'nakuru:naivasha:lake view': { lat: -0.7200, lng: 36.4300 },
   'nakuru:naivasha:viwandani': { lat: -0.7100, lng: 36.4400 },
 
@@ -310,14 +312,15 @@ export const KENYA_ESTATE_COORDS: Record<string, { lat: number; lng: number; est
   'parklands': { lat: -1.2614, lng: 36.8153, estate: 'Parklands', subCounty: 'Westlands', county: 'Nairobi', ward: 'Parklands/Highridge' },
   'kitisuru': { lat: -1.2372, lng: 36.7725, estate: 'Kitisuru Estate', subCounty: 'Westlands', county: 'Nairobi', ward: 'Kitisuru' },
 
-  // Nakuru Estates
-  'milimani': { lat: -0.2785, lng: 36.0720, estate: 'Milimani', subCounty: 'Nakuru Town East', county: 'Nakuru', ward: 'Biashara' },
-  'section 58': { lat: -0.2890, lng: 36.0850, estate: 'Section 58', subCounty: 'Nakuru Town East', county: 'Nakuru', ward: 'Biashara' },
-  'naka': { lat: -0.2950, lng: 36.0900, estate: 'Naka', subCounty: 'Nakuru Town East', county: 'Nakuru', ward: 'Freehold' },
-  'free area': { lat: -0.2850, lng: 36.0950, estate: 'Free Area', subCounty: 'Nakuru Town East', county: 'Nakuru', ward: 'Flamingos' },
-  'kiamunyi': { lat: -0.2650, lng: 36.0300, estate: 'Kiamunyi', subCounty: 'Nakuru Town West', county: 'Nakuru', ward: 'Shabab' },
-  'london': { lat: -0.2700, lng: 36.0500, estate: 'London', subCounty: 'Nakuru Town West', county: 'Nakuru', ward: 'Shabab' },
-  'lanet': { lat: -0.2900, lng: 36.1300, estate: 'Lanet', subCounty: 'Nakuru Town East', county: 'Nakuru', ward: 'Menengai' },
+  // Nakuru Estates. Sub-county and ward are only filled in where they are
+  // confirmed; an empty subCounty means "not confirmed" (the lister picks it).
+  'milimani': { lat: -0.2785, lng: 36.0720, estate: 'Milimani', subCounty: '', county: 'Nakuru' },
+  'section 58': { lat: -0.2890, lng: 36.0850, estate: 'Section 58', subCounty: '', county: 'Nakuru' },
+  'naka': { lat: -0.2950, lng: 36.0900, estate: 'Naka', subCounty: '', county: 'Nakuru' },
+  'free area': { lat: -0.2850, lng: 36.0950, estate: 'Free Area', subCounty: 'Nakuru Town East', county: 'Nakuru', ward: 'Nakuru East' },
+  'kiamunyi': { lat: -0.2650, lng: 36.0300, estate: 'Kiamunyi', subCounty: 'Rongai', county: 'Nakuru', ward: 'Menengai West' },
+  'london': { lat: -0.2700, lng: 36.0500, estate: 'London', subCounty: 'Nakuru Town West', county: 'Nakuru', ward: 'London' },
+  'lanet': { lat: -0.2900, lng: 36.1300, estate: 'Lanet', subCounty: '', county: 'Nakuru' },
 
   // Kiambu (Ruaka, Ruiru, Juja, Thika)
   'joyland': { lat: -1.2050, lng: 36.7745, estate: 'Joyland', subCounty: 'Kiambaa', county: 'Kiambu', ward: 'Muchatha' },
@@ -336,7 +339,7 @@ export const KENYA_ESTATE_COORDS: Record<string, { lat: number; lng: number; est
   // Mombasa, Nakuru, Kisumu, Eldoret
   'nyali beach road': { lat: -4.0325, lng: 39.7042, estate: 'Nyali Beach Road', subCounty: 'Nyali', county: 'Mombasa', ward: 'Kongowea' },
   'bamburi': { lat: -3.9850, lng: 39.7250, estate: 'Bamburi Area', subCounty: 'Kisauni', county: 'Mombasa', ward: 'Bamburi' },
-  'milimani nakuru': { lat: -0.2750, lng: 36.0650, estate: 'Milimani, Nakuru', subCounty: 'Nakuru Town East', county: 'Nakuru', ward: 'Biashara' },
+  'milimani nakuru': { lat: -0.2750, lng: 36.0650, estate: 'Milimani, Nakuru', subCounty: '', county: 'Nakuru' },
   'milimani kisumu': { lat: -0.1050, lng: 34.7550, estate: 'Milimani Kisumu', subCounty: 'Kisumu Central', county: 'Kisumu', ward: 'Market Milimani' },
   'elgon view': { lat: 0.4950, lng: 35.2850, estate: 'Elgon View', subCounty: 'Kapseret', county: 'Uasin Gishu', ward: 'Simat/Kapseret' }
 };
@@ -1173,6 +1176,78 @@ export function searchKenyanLocationsAndProperties(
   return [...locationResults.slice(0, 8), ...propertyResults.slice(0, 4)];
 }
 
+export interface ReverseGeocodeResult {
+  // Raw OpenStreetMap address parts. The Add Listing form matches these
+  // against its own county / sub-county lists and only uses exact matches.
+  state?: string;
+  county?: string;
+  stateDistrict?: string;
+  cityDistrict?: string;
+  estate?: string;
+}
+
+/**
+ * What is at this map position? Free OpenStreetMap (Nominatim) lookup, the
+ * same service used above for area centring. Returns null when the lookup
+ * fails or the point is outside Kenya. Keep calls light (about 1 a second).
+ */
+export async function reverseGeocodeKenya(
+  lat: number,
+  lng: number,
+  signal?: AbortSignal
+): Promise<ReverseGeocodeResult | null> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=16&addressdetails=1`;
+
+  try {
+    const response = await fetch(url, {
+      signal,
+      headers: { 'Accept-Language': 'en' },
+    });
+
+    if (!response.ok) return null;
+
+    const data = await response.json();
+    const address = (data && typeof data === 'object' ? data.address : null) as Record<string, unknown> | null;
+
+    if (!address) return null;
+    if (typeof address.country_code === 'string' && address.country_code !== 'ke') return null;
+
+    const text = (value: unknown): string | undefined =>
+      typeof value === 'string' && value.trim() ? value.trim() : undefined;
+
+    // "Viwanda Sublocation" -> "Viwanda": drop admin words OSM adds.
+    const placeName = (value: unknown): string | undefined => {
+      const raw = text(value);
+      if (!raw) return undefined;
+      const cleaned = raw
+        .replace(/\b(sub[\s-]?location|location|ward|estate)\b/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return cleaned || undefined;
+    };
+
+    return {
+      state: text(address.state),
+      county: text(address.county),
+      stateDistrict: text(address.state_district),
+      cityDistrict: text(address.city_district),
+      // Neighbourhood names are closer to what people call their estate;
+      // "suburb" in Kenya is often an admin sub-location.
+      estate:
+        placeName(address.neighbourhood) ||
+        placeName(address.residential) ||
+        placeName(address.quarter) ||
+        placeName(address.suburb) ||
+        placeName(address.hamlet) ||
+        placeName(address.village),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Resolves a freeform search text to the best matching location or property.
  */
@@ -1187,4 +1262,3 @@ export function resolveSearchToLocation(
   }
   return null;
 }
-

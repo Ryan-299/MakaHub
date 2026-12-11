@@ -1,4 +1,3 @@
-
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { importLibrary } from '@googlemaps/js-api-loader';
@@ -8,11 +7,38 @@ import {
   GeocodedLocation
 } from '../utils/kenyaGeocoding';
 
+// Map move request from the form (e.g. lister picked an estate). Moves the
+// view only; it never places or removes the building pin.
+export interface PickerMapFocus {
+  lat: number;
+  lng: number;
+  zoom: number;
+  key: number;
+  areaKey?: string;
+}
+
+// Pin request from the form (e.g. "I'm at the property" button).
+export interface PickerPinRequest {
+  lat: number;
+  lng: number;
+  key: number;
+}
+
+// Same key the form builds, so the map knows an area change was already
+// handled by a focus request and does not jump a second time.
+export const locationAreaKey = (
+  county?: string,
+  subCounty?: string,
+  ward?: string
+) => [county || '', subCounty || '', ward || ''].join('|');
+
+const KENYA_CENTRE = { lat: 0.0236, lng: 37.9062 };
+
 interface PropertyLocationPickerMapProps {
-  initialLat?: number;
-  initialLng?: number;
-  lat?: number;
-  lng?: number;
+  initialLat?: number | null;
+  initialLng?: number | null;
+  lat?: number | null;
+  lng?: number | null;
   county?: string;
   subCounty?: string;
   ward?: string;
@@ -21,6 +47,10 @@ interface PropertyLocationPickerMapProps {
   onChange?: (lat: number, lng: number) => void;
   selectedEstateName?: string;
   unitTypeLabel?: string;
+  focus?: PickerMapFocus | null;
+  pinRequest?: PickerPinRequest | null;
+  showLocateButton?: boolean;
+  onClear?: () => void;
 }
 
 const GOOGLE_MAPS_MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID;
@@ -28,8 +58,8 @@ const GOOGLE_MAPS_MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID;
 export const PropertyLocationPickerMap: React.FC<PropertyLocationPickerMapProps> = ({
   initialLat,
   initialLng,
-  lat = -1.2223,
-  lng = 36.9015,
+  lat,
+  lng,
   county,
   subCounty,
   ward,
@@ -37,7 +67,11 @@ export const PropertyLocationPickerMap: React.FC<PropertyLocationPickerMapProps>
   onLocationSelect,
   onChange,
   selectedEstateName,
-  unitTypeLabel = 'Building Location'
+  unitTypeLabel = 'Building Location',
+  focus,
+  pinRequest,
+  showLocateButton = true,
+  onClear
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const { resolvedTheme } = useApp();
@@ -54,12 +88,20 @@ export const PropertyLocationPickerMap: React.FC<PropertyLocationPickerMapProps>
   const [isLocating, setIsLocating] = useState(false);
   const [activeAreaLabel, setActiveAreaLabel] = useState('');
 
-  const effectiveLat = initialLat ?? lat ?? -1.2223;
-  const effectiveLng = initialLng ?? lng ?? 36.9015;
+  // The saved / chosen building position, if there is one. No more Nairobi
+  // default: with no pin the map opens on the whole of Kenya.
+  const pinLat = initialLat ?? lat ?? null;
+  const pinLng = initialLng ?? lng ?? null;
 
+  const latestPinRef = useRef<{ lat: number; lng: number } | null>(null);
+  latestPinRef.current =
+    typeof pinLat === 'number' && typeof pinLng === 'number'
+      ? { lat: pinLat, lng: pinLng }
+      : null;
 
-
-
+  // True once a building pin is on the map. Area changes never remove it.
+  const hasPinRef = useRef(false);
+  const lastFocusAreaKeyRef = useRef<string | null>(null);
   // Keep callback references current without rebuilding the map.
   callbacksRef.current = { onLocationSelect, onChange };
   // Update the building marker label when property types change.
@@ -128,13 +170,11 @@ export const PropertyLocationPickerMap: React.FC<PropertyLocationPickerMapProps>
         if (cancelled || !mapContainerRef.current) return;
 
         const isDark = document.documentElement.classList.contains('dark');
+        const startPin = latestPinRef.current;
 
         const map = new Map(mapContainerRef.current, {
-          center: {
-            lat: effectiveLat,
-            lng: effectiveLng
-          },
-          zoom: 14,
+          center: startPin ?? KENYA_CENTRE,
+          zoom: startPin ? 16 : 6,
           minZoom: 5,
           maxZoom: 19,
           mapId: GOOGLE_MAPS_MAP_ID,
@@ -334,12 +374,10 @@ top: 44px;
 
 
 
-        // Marker is created but not displayed until location selection.
+        // Marker is shown straight away when editing a listing that already
+        // has a pin; otherwise it waits for the first tap.
         const marker = new AdvancedMarkerElement({
-          position: {
-            lat: effectiveLat,
-            lng: effectiveLng
-          },
+          position: startPin ?? KENYA_CENTRE,
           content: pinElement,
           gmpDraggable: true,
           title: 'Building location'
@@ -354,6 +392,7 @@ top: 44px;
           };
 
           marker.map = map;
+          hasPinRef.current = true;
           notifyRef.current(newLat, newLng);
         };
 
@@ -414,6 +453,12 @@ top: 44px;
         markerRef.current = marker;
         listenersRef.current = listeners;
 
+        if (startPin) {
+          marker.map = map;
+          hasPinRef.current = true;
+          setHasSelected(true);
+        }
+
         setMapReady(true);
         setMapError(null);
       } catch (error) {
@@ -447,24 +492,52 @@ top: 44px;
     };
   }, [resolvedTheme]);
 
+  // Move the view when the form asks (estate picked). Declared before the
+  // area effect below so that effect can see this move already happened.
+  useEffect(() => {
+    if (!mapReady || !focus || !mapInstanceRef.current) return;
+
+    lastFocusAreaKeyRef.current = focus.areaKey ?? null;
+    mapInstanceRef.current.panTo({ lat: focus.lat, lng: focus.lng });
+    mapInstanceRef.current.setZoom(focus.zoom);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapReady, focus?.key]);
+
+  // Place the building pin when the form asks ("I'm at the property").
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const marker = markerRef.current;
+    if (!mapReady || !pinRequest || !map || !marker) return;
+
+    marker.position = { lat: pinRequest.lat, lng: pinRequest.lng };
+    marker.map = map;
+    hasPinRef.current = true;
+    setHasSelected(true);
+
+    map.panTo({ lat: pinRequest.lat, lng: pinRequest.lng });
+    map.setZoom(17);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapReady, pinRequest?.key]);
+
   // Automatically navigate the selected Kenyan location hierarchy.
   // County approximately zoom 8
   // Sub-County approximately zoom 11
   // Ward approximately zoom 14
-  // This does NOT confirm or save building coordinates.
+  // This does NOT confirm or save building coordinates, and it never removes
+  // a pin that is already placed (the form shows a warning instead).
   useEffect(() => {
     if (!mapReady || !county || !mapInstanceRef.current) return;
+
+    // Pin already placed: keep the view on the pin.
+    if (hasPinRef.current) return;
+
+    // The form already moved the map for this area (estate picked).
+    if (lastFocusAreaKeyRef.current === locationAreaKey(county, subCounty, ward)) return;
 
     let cancelled = false;
     const abortController = new AbortController();
 
     const targetLabel = ward || subCounty || county;
-    // Clear the previous building pin when the selected area changes.
-    if (markerRef.current) {
-      markerRef.current.map = null;
-    }
-
-    setHasSelected(false);
 
     setActiveAreaLabel(targetLabel);
     setIsLocating(true);
@@ -506,6 +579,35 @@ top: 44px;
     };
   }, [mapReady, county, subCounty, ward]);
 
+  // Remove the pin, then go back to following the chosen area.
+  const handleClearPin = () => {
+    if (markerRef.current) {
+      markerRef.current.map = null;
+    }
+
+    hasPinRef.current = false;
+    lastFocusAreaKeyRef.current = null;
+    setHasSelected(false);
+    onClear?.();
+
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (!county) {
+      map.panTo(KENYA_CENTRE);
+      map.setZoom(6);
+      return;
+    }
+
+    geocodeKenyanHierarchy(county, subCounty, ward)
+      .then((geocoded: GeocodedLocation) => {
+        if (hasPinRef.current || !mapInstanceRef.current) return;
+        mapInstanceRef.current.panTo({ lat: geocoded.lat, lng: geocoded.lng });
+        mapInstanceRef.current.setZoom(geocoded.zoom);
+      })
+      .catch(() => undefined);
+  };
+
   // Find and select the lister's physical GPS location.
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) {
@@ -541,6 +643,7 @@ top: 44px;
         };
 
         marker.map = map;
+        hasPinRef.current = true;
 
         notifyRef.current(currentLat, currentLng);
       },
@@ -576,16 +679,17 @@ top: 44px;
           </label>
 
           <p className="text-xs text-[#766B60] dark:text-[#A3A3A3] mt-1">
-            Select your area, then tap the map or drag the pin to mark your building.
+            Tap the map or drag the pin to mark your building.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleUseCurrentLocation}
-          disabled={!mapReady || isLocating}
+        {showLocateButton && (
+          <button
+            type="button"
+            onClick={handleUseCurrentLocation}
+            disabled={!mapReady || isLocating}
 
-          className="
+            className="
   flex items-center justify-center gap-2
   px-4 py-2.5
   bg-[#F7F3EC] dark:bg-[#24201C]
@@ -602,10 +706,11 @@ top: 44px;
   self-start sm:self-auto
 "
 
-        >
-          <Crosshair className="w-3.5 h-3.5" />
-          <span>Use My Current Location</span>
-        </button>
+          >
+            <Crosshair className="w-3.5 h-3.5" />
+            <span>Use My Current Location</span>
+          </button>
+        )}
       </div>
 
       {/* Interactive Google Map */}
@@ -657,7 +762,6 @@ top: 44px;
       bg-[#181818]/95 text-white
       text-xs font-semibold px-3.5 py-2 rounded-xl
       shadow-lg flex items-center gap-2
-      pointer-events-none
     "
           >
             <CheckCircle2
@@ -673,6 +777,14 @@ top: 44px;
                 Drag the marker to refine its position
               </span>
             </div>
+
+            <button
+              type="button"
+              onClick={handleClearPin}
+              className="ml-auto sm:ml-3 shrink-0 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-[#E8BE92] transition-colors cursor-pointer"
+            >
+              Remove pin
+            </button>
           </div>
         )}
 
