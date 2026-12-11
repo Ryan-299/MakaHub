@@ -42,6 +42,7 @@ import {
   searchKenyanLocationsAndProperties,
   type AutocompleteSuggestion
 } from '../utils/kenyaGeocoding';
+import { findPlaceAt } from '../utils/kenyaSubCountyLookup';
 import {
   registerSubmittedMedia,
   revokeTemporaryMedia
@@ -1387,15 +1388,24 @@ export const AddPropertyView: React.FC = () => {
     }
 
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      reverseGeocodeKenya(lat, lng, controller.signal).then((place) => {
-        if (controller.signal.aborted) return;
-        setPinCounty(
-          place
-            ? matchPlaceName(counties, place.state, place.county, place.stateDistrict)
-            : null
-        );
-      });
+    const timer = window.setTimeout(async () => {
+      // Official boundaries first (no internet lookup), OpenStreetMap second.
+      const hit = await findPlaceAt(lat, lng);
+      if (controller.signal.aborted) return;
+
+      const fromBoundary = hit ? matchPlaceName(counties, hit.county) : null;
+      if (fromBoundary) {
+        setPinCounty(fromBoundary);
+        return;
+      }
+
+      const place = await reverseGeocodeKenya(lat, lng, controller.signal);
+      if (controller.signal.aborted) return;
+      setPinCounty(
+        place
+          ? matchPlaceName(counties, place.state, place.county, place.stateDistrict)
+          : null
+      );
     }, 900);
 
     return () => {
@@ -1426,36 +1436,50 @@ export const AddPropertyView: React.FC = () => {
       async (position) => {
         const myLat = position.coords.latitude;
         const myLng = position.coords.longitude;
+        // Laptops guess from Wi-Fi and can be off by a kilometre or more.
+        const accuracyMetres = position.coords.accuracy;
+        const isRough = Number.isFinite(accuracyMetres) && accuracyMetres > 100;
+        const roughText = accuracyMetres >= 1000
+          ? `${(accuracyMetres / 1000).toFixed(1)} km`
+          : `${Math.round(accuracyMetres)} m`;
 
         setLat(myLat);
         setLng(myLng);
         setLocationMissing(false);
         setPinRequest({ lat: myLat, lng: myLng, key: Date.now() });
 
-        const place = await reverseGeocodeKenya(myLat, myLng);
+        // Both lookups are free: official boundaries (county, sub-county,
+        // ward) and OpenStreetMap (county fallback and estate name).
+        const [hit, place] = await Promise.all([
+          findPlaceAt(myLat, myLng),
+          reverseGeocodeKenya(myLat, myLng)
+        ]);
         setLocatingMe(false);
 
-        if (!place) {
-          setLocationNote({
-            tone: 'warn',
-            text: 'Pinned. Pick your county and estate below.'
-          });
+        const foundCounty =
+          (hit ? matchPlaceName(counties, hit.county) : null) ||
+          (place ? matchPlaceName(counties, place.state, place.county, place.stateDistrict) : null);
+
+        if (!foundCounty && !place?.estate) {
+          setLocationNote({ tone: 'warn', text: 'Pinned. Pick your county and estate below.' });
           return;
         }
 
-        const foundCounty = matchPlaceName(counties, place.state, place.county, place.stateDistrict);
-
         if (foundCounty) {
-          let foundSub = matchPlaceName(
-            getSubCountiesInCounty(foundCounty),
-            place.county,
-            place.stateDistrict,
-            place.cityDistrict
-          );
-          let foundWard: string | null = null;
+          const subCountyList = getSubCountiesInCounty(foundCounty);
 
-          // A known estate (e.g. Kiamunyi) carries its confirmed sub-county.
-          if (place.estate) {
+          let foundSub =
+            (hit ? matchPlaceName(subCountyList, hit.subCounty) : null) ||
+            (place ? matchPlaceName(subCountyList, place.county, place.stateDistrict, place.cityDistrict) : null);
+          let foundWard: string | null =
+            foundSub && hit?.ward
+              ? matchPlaceName(getWardsInSubCounty(foundSub, foundCounty), hit.ward)
+              : null;
+
+          // A known estate with a confirmed sub-county (e.g. Kiamunyi ->
+          // Rongai) wins over the boundary file: estates near a sub-county
+          // border can fall on the wrong side of the simplified lines.
+          if (place?.estate) {
             const known = searchKenyanLocationsAndProperties(place.estate, properties).find(
               (suggestion) =>
                 suggestion.category === 'estate' &&
@@ -1463,12 +1487,14 @@ export const AddPropertyView: React.FC = () => {
                 normalizePlace(suggestion.county) === normalizePlace(foundCounty)
             );
 
-            if (known) {
-              const knownSub = matchPlaceName(getSubCountiesInCounty(foundCounty), known.subCounty);
-              if (knownSub) {
-                foundSub = knownSub;
-                foundWard = matchPlaceName(getWardsInSubCounty(knownSub, foundCounty), known.ward);
-              }
+            const knownSub = known ? matchPlaceName(subCountyList, known.subCounty) : null;
+
+            if (known && knownSub) {
+              const wardFromBoundary = knownSub === foundSub ? foundWard : null;
+              foundSub = knownSub;
+              foundWard =
+                matchPlaceName(getWardsInSubCounty(knownSub, foundCounty), known.ward) ||
+                wardFromBoundary;
             }
           }
 
@@ -1477,14 +1503,20 @@ export const AddPropertyView: React.FC = () => {
           setWard(foundWard || '');
         }
 
-        if (place.estate) {
+        if (place?.estate) {
           setEstate(place.estate);
         }
 
         setLocationNote(
-          foundCounty || place.estate
-            ? { tone: 'ok', text: 'Pinned and filled in. Check the details.' }
-            : { tone: 'warn', text: 'Pinned. Pick your county and estate below.' }
+          isRough
+            ? {
+              tone: 'warn',
+              text: `Your location was added automatically. Kindly confirm the accuracy.`
+            }
+            : {
+              tone: 'ok',
+              text: 'Location details added automatically. Please confirm they are correct.'
+            }
         );
       },
       () => {
@@ -1515,7 +1547,13 @@ export const AddPropertyView: React.FC = () => {
       .slice(0, 6);
   }, [estate, estateFocused, properties]);
 
-  const handlePickEstate = (suggestion: AutocompleteSuggestion) => {
+  // Latest estate pick wins if the lister picks again while one is loading.
+  const estatePickRef = useRef(0);
+
+  const handlePickEstate = async (suggestion: AutocompleteSuggestion) => {
+    const pickId = estatePickRef.current + 1;
+    estatePickRef.current = pickId;
+
     setEstate(suggestion.estate || estate);
     setEstateFocused(false);
 
@@ -1526,24 +1564,33 @@ export const AddPropertyView: React.FC = () => {
     const foundCounty = matchPlaceName(counties, suggestion.county);
 
     if (foundCounty) {
-      // Sub-county and ward are only filled when the estate data has them
-      // confirmed and they match the official lists exactly.
-      const foundSub = matchPlaceName(getSubCountiesInCounty(foundCounty), suggestion.subCounty);
-      const foundWard = foundSub
+      const subCountyList = getSubCountiesInCounty(foundCounty);
+
+      // Confirmed estate data first (e.g. Kiamunyi -> Rongai).
+      let foundSub = matchPlaceName(subCountyList, suggestion.subCounty);
+      let foundWard = foundSub
         ? matchPlaceName(getWardsInSubCounty(foundSub, foundCounty), suggestion.ward)
         : null;
 
-      if (foundCounty !== county) {
-        nextSub = '';
-        nextWard = '';
+      // Then the official boundaries at the estate's map point fill the gaps.
+      if (!foundSub || !foundWard) {
+        const hit = await findPlaceAt(suggestion.lat, suggestion.lng);
+        if (estatePickRef.current !== pickId) return;
+
+        if (hit && normalizePlace(hit.county) === normalizePlace(foundCounty)) {
+          if (!foundSub) {
+            foundSub = matchPlaceName(subCountyList, hit.subCounty);
+          }
+
+          if (foundSub && !foundWard && hit.ward) {
+            foundWard = matchPlaceName(getWardsInSubCounty(foundSub, foundCounty), hit.ward);
+          }
+        }
       }
 
       nextCounty = foundCounty;
-      if (foundSub) {
-        if (foundSub !== nextSub) nextWard = '';
-        nextSub = foundSub;
-      }
-      if (foundWard) nextWard = foundWard;
+      nextSub = foundSub || (foundCounty === county ? subCounty : '');
+      nextWard = foundWard || (nextSub === subCounty && foundCounty === county ? ward : '');
 
       setCounty(nextCounty);
       setSubCounty(nextSub);
