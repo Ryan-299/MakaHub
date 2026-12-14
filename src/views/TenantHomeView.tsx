@@ -56,6 +56,32 @@ const CATEGORY_TO_TAB: Record<HomeCategory, HomeTab> = {
   commercial: 'Commercial',
 };
 
+// "New" rows only show listings from the last 2 weeks.
+const NEW_LISTING_DAYS = 14;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const listedTime = (listing: { createdAt?: string }) => {
+  const time = Date.parse(listing.createdAt ?? '');
+  return Number.isFinite(time) ? time : 0;
+};
+
+const isNewListing = (listing: { createdAt?: string }) => {
+  const time = listedTime(listing);
+  return time > 0 && Date.now() - time <= NEW_LISTING_DAYS * DAY_MS;
+};
+
+const newestFirst = <T extends { createdAt?: string }>(items: T[]) =>
+  [...items].sort((a, b) => listedTime(b) - listedTime(a));
+
+// Home rows by county, in this order. Anything elsewhere goes in "Other counties".
+const HOME_COUNTIES = ['Nakuru', 'Kiambu', 'Nairobi'] as const;
+
+const countyKey = (value?: string) =>
+  (value || '')
+    .toLowerCase()
+    .replace(/\bcounty\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+
 const PropertyCardSkeleton = () => (
   <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950 animate-pulse">
     {/* Image */}
@@ -142,9 +168,13 @@ export const TenantHomeView: React.FC = () => {
     return `${timeGreeting}, ${displayName}`;
   }, [currentUser]);
 
+  // Filters / search on: show every match. Otherwise "New" means the
+  // last 2 weeks; older listings live in the county rows below.
+  const showAllMatches = isFilterActive || showBnbFilterPill;
+
   // Newly listed listings (using verified active filtered properties)
 
-  const newlyListed = useMemo(() => {
+  const newlyListedAll = useMemo(() => {
     const rentals = filteredProperties.filter(
       (p) => p.type !== 'Commercial / Shop'
     );
@@ -168,6 +198,66 @@ export const TenantHomeView: React.FC = () => {
         return filteredProperties;
     }
   }, [filteredProperties, availableBnbs, activeTab]);
+
+  const newlyListed = useMemo(
+    () => (isFilterActive ? newlyListedAll : newestFirst(newlyListedAll.filter(isNewListing))),
+    [newlyListedAll, isFilterActive]
+  );
+
+  const newBnbs = useMemo(
+    () => (showAllMatches ? availableBnbs : newestFirst(availableBnbs.filter(isNewListing))),
+    [availableBnbs, showAllMatches]
+  );
+
+  // Everything the current tab can show, for the county rows.
+  const tabListings = useMemo(() => {
+    switch (activeTab) {
+      case 'Rentals':
+        return filteredProperties.filter((p) => p.type !== 'Commercial / Shop');
+      case 'BnBs':
+        return availableBnbs;
+      case 'Commercial':
+        return filteredProperties.filter((p) => p.type === 'Commercial / Shop');
+      case 'All':
+      default:
+        return [...filteredProperties, ...availableBnbs];
+    }
+  }, [filteredProperties, availableBnbs, activeTab]);
+
+  // "BnBs in Nakuru County", "Rentals in Nairobi County" ... then the rest.
+  const countyRows = useMemo(() => {
+    const homeKeys = HOME_COUNTIES.map((county) => countyKey(county));
+
+    const rows: Array<{ key: string; county: string; items: typeof tabListings }> = HOME_COUNTIES.map((county) => ({
+      key: county as string,
+      county: `${county} County`,
+      items: newestFirst(
+        tabListings.filter((p) => countyKey(p.location?.county) === countyKey(county))
+      ),
+    }));
+
+    rows.push({
+      key: 'other',
+      county: 'Other Counties',
+      items: newestFirst(
+        tabListings.filter((p) => !homeKeys.includes(countyKey(p.location?.county)))
+      ),
+    });
+
+    return rows.filter((row) => row.items.length > 0);
+  }, [tabListings]);
+
+  const rowLabel: Record<HomeTab, string> = {
+    All: '',
+    Rentals: 'Rentals in ',
+    BnBs: 'BnBs in ',
+    Commercial: 'Shops in ',
+  };
+
+  const openBnb = (id: string) => {
+    setSelectedPropertyId(id);
+    setCurrentView('property-detail');
+  };
 
 
   // Properties Near You (real geolocation/proximity ordering)
@@ -486,8 +576,8 @@ export const TenantHomeView: React.FC = () => {
             <div className="my-5 border-t border-neutral-200 dark:border-neutral-800" />
           </>
         )}
-        {/* 9. NEWLY LISTED SECTION */}
-        {activeTab !== 'BnBs' && (
+        {/* 9. NEWLY LISTED SECTION (last 2 weeks; every match when filtering) */}
+        {activeTab !== 'BnBs' && (isFilterActive || isPropertiesLoading || newlyListed.length > 0 || countyRows.length === 0) && (
           <section id="newly-listed-section" className="space-y-5">
             <div className="flex items-end justify-between gap-4 pb-2 border-b border-neutral-200 dark:border-neutral-800">
               <div className="flex flex-1 items-center justify-between gap-3">
@@ -495,11 +585,9 @@ export const TenantHomeView: React.FC = () => {
 
                   {isFilterActive
                     ? 'Filtered Results'
-                    : activeTab === 'Rentals'
-                      ? 'New Rentals'
-                      : activeTab === 'All'
-                        ? 'New Rentals'
-                        : 'Newly Listed'}
+                    : activeTab === 'Commercial'
+                      ? 'New Shops'
+                      : 'New Rentals'}
 
                 </h2>
 
@@ -514,12 +602,14 @@ export const TenantHomeView: React.FC = () => {
 
             </div>
 
-            {newlyListed.length === 0 ? (
+            {!isPropertiesLoading && newlyListed.length === 0 ? (
               <div className="bg-neutral-50 dark:bg-neutral-900 rounded-3xl p-10 text-center border border-neutral-200 dark:border-neutral-800 space-y-3">
                 <div className="w-10 h-10 rounded-2xl bg-white dark:bg-neutral-800 text-neutral-400 flex items-center justify-center mx-auto border border-neutral-200 dark:border-neutral-700">
                   <SlidersHorizontal className="w-5 h-5" />
                 </div>
-                <h3 className="text-base font-bold text-neutral-900 dark:text-white">No rental properties match your search</h3>
+                <h3 className="text-base font-bold text-neutral-900 dark:text-white">
+                  {isFilterActive ? 'No properties match your search' : 'No listings here yet'}
+                </h3>
                 <p className="text-xs text-neutral-500 max-w-sm mx-auto">
                   Try widening your price range, choosing a different estate or resetting your filters.
                 </p>
@@ -558,66 +648,97 @@ export const TenantHomeView: React.FC = () => {
           </section>
         )}
 
-        {/* NEW BNBS SECTION */}
-        {(activeTab === 'All' || activeTab === 'BnBs') && (
-          <section id="new-bnbs-section" className="space-y-5">
-            <div className="flex items-center justify-between border-b border-neutral-200 pb-2 dark:border-neutral-800">
+        {/* NEW BNBS SECTION (last 2 weeks; every match when filtering) */}
+        {(activeTab === 'All' || activeTab === 'BnBs') &&
+          (showAllMatches || newBnbs.length > 0 || (activeTab === 'BnBs' && countyRows.length === 0)) && (
+            <section id="new-bnbs-section" className="space-y-5">
+              <div className="flex items-center justify-between border-b border-neutral-200 pb-2 dark:border-neutral-800">
 
-              <div>
-                <h2 className="text-xl font-bold text-neutral-950 dark:text-white sm:text-2xl">
-                  New BnBs
-                </h2>
+                <div>
+                  <h2 className="text-xl font-bold text-neutral-950 dark:text-white sm:text-2xl">
+                    {showAllMatches ? 'Matching BnBs' : 'New BnBs'}
+                  </h2>
 
-                {availableBnbs.length > 1 && (
-                  <p className="mt-1 text-xs font-medium text-[#2563EB] sm:hidden">
-                    Swipe to explore →
-                  </p>
-                )}
+                  {newBnbs.length > 1 && (
+                    <p className="mt-1 text-xs font-medium text-[#2563EB] sm:hidden">
+                      Swipe to explore →
+                    </p>
+                  )}
+                </div>
+
+
               </div>
 
+              {newBnbs.length > 0 ? (
+                <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2">
+                  {newBnbs.map((bnb) => (
+                    <div
+                      key={bnb.id}
+                      data-tour="listing-card"
+                      className="flex-none w-[64%] sm:w-[280px] snap-start"
+                    >
+                      <BnbCard
+                        property={bnb}
+                        onOpen={() => {
+                          setSelectedPropertyId(bnb.id);
+                          setCurrentView('property-detail');
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-6 text-center space-y-3">
+                  <p className="text-sm text-neutral-500">
+                    {isFilterActive || isBnbFilterActive
+                      ? 'No BnBs match your search or filters.'
+                      : 'No BnBs available at the moment.'}
+                  </p>
+                  {(isFilterActive || isBnbFilterActive) && (
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="px-4 py-2 bg-black dark:bg-white text-white dark:text-black text-xs font-bold rounded-xl cursor-pointer"
+                    >
+                      Reset Filters
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
+        {/* COUNTY ROWS: follow the tab; hidden while searching or filtering */}
+        {!showAllMatches && !isPropertiesLoading && countyRows.map((row) => (
+          <section key={row.key} id={`county-row-${row.key.toLowerCase()}`} className="space-y-5">
+            <div className="flex items-center justify-between gap-3 border-b border-neutral-200 pb-2 dark:border-neutral-800">
+              <h2 className="text-xl font-bold text-neutral-950 dark:text-white sm:text-2xl tracking-tight">
+                {rowLabel[activeTab]}{row.county}
+              </h2>
+
+              {row.items.length > 1 && (
+                <p className="shrink-0 text-xs font-medium text-[#B8792B] sm:hidden">
+                  Swipe to explore →
+                </p>
+              )}
             </div>
 
-            {availableBnbs.length > 0 ? (
-              <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2">
-                {availableBnbs.map((bnb) => (
-                  <div
-                    key={bnb.id}
-                    data-tour="listing-card"
-                    className="flex-none w-[64%] sm:w-[280px] snap-start"
-                  >
-                    <BnbCard
-                      property={bnb}
-                      onOpen={() => {
-                        setSelectedPropertyId(bnb.id);
-                        setCurrentView('property-detail');
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-6 text-center space-y-3">
-                <p className="text-sm text-neutral-500">
-                  {isFilterActive || isBnbFilterActive
-                    ? 'No BnBs match your search or filters.'
-                    : 'No BnBs available at the moment.'}
-                </p>
-                {(isFilterActive || isBnbFilterActive) && (
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="px-4 py-2 bg-black dark:bg-white text-white dark:text-black text-xs font-bold rounded-xl cursor-pointer"
-                  >
-                    Reset Filters
-                  </button>
-                )}
-              </div>
-            )}
+            <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2">
+              {row.items.map((prop) => (
+                <div
+                  key={`${row.key}-${prop.id}`}
+                  className="flex-none w-[64%] sm:w-[280px] snap-start"
+                >
+                  {prop.type === 'BnB' ? (
+                    <BnbCard property={prop} onOpen={() => openBnb(prop.id)} />
+                  ) : (
+                    <PropertyCard property={prop} />
+                  )}
+                </div>
+              ))}
+            </div>
           </section>
-        )}
-
-
+        ))}
 
       </main>
     </div>
