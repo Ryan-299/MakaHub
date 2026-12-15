@@ -1,5 +1,22 @@
+# Rentike 254 - rentike.co.ke
 
 User-agent: *
+Allow: /
+Disallow: /sso-callback
+
+# AI search and assistant crawlers: welcome
+# (named so it's clear they are allowed; same rules as everyone else)
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: ClaudeBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: Bingbot
 Allow: /
 Disallow: /sso-callback
 

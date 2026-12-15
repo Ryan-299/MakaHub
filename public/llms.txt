@@ -1,0 +1,33 @@
+# Rentike 254
+
+> Rentike 254 (rentike.co.ke) is a Kenyan house hunting app for finding rentals (apartments, bedsitters, single rooms and family homes), BnBs for short stays, and commercial shops. House hunters and guests contact landlords, caretakers, agents and BnB hosts directly in the app. Tagline: "Karibu Nyumbani". Rentike 254 is a product of Shen Studios, founded by Igal Ryan, and was built in Nakuru, Kenya.
+
+## What Rentike does
+
+- Listings show photos, videos, monthly rent or nightly BnB prices, vacancies and amenities.
+- Every listing has its exact location on a map, with an "Explore Nearby" view.
+- Search and filter by county, sub-county, estate, budget, property type, number of guests, bedrooms and amenities.
+- Seekers can save favourites, chat with the lister inside the app, call them, or send a BnB stay request.
+- Listers (landlords, caretakers, agents, property managers and BnB hosts) post rentals, BnBs and shops, and manage availability and enquiries from a dashboard.
+- A new listing is reviewed by Rentike before it goes live.
+
+## Where
+
+Listings across Kenya, including Nakuru County (Nakuru town, Naivasha), Nairobi, Kiambu, Laikipia and Nyahururu. Rentike started in Nakuru.
+
+## How to use it
+
+Visit https://rentike.co.ke in a phone or computer browser. It can be added to the home screen like an app.
+
+## Staying safe
+
+Rentike does not verify every listing in person. Always view a property, and meet the landlord, caretaker or host, before paying anything.
+
+## About
+
+- Name: Rentike 254 (also "Rentike")
+- Website: https://rentike.co.ke
+- A product of: Shen Studios (https://shenstudios.co.ke)
+- Founder: Igal Ryan (founder of Shen Studios)
+- Based in: Nakuru, Kenya
+- Launched: November 2026
