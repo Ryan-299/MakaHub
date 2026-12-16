@@ -21,6 +21,7 @@ import {
   Clock,
   CircleAlert,
   Ban,
+  Share2,
 } from 'lucide-react';
 
 import { useApp } from '../context/AppContext';
@@ -28,6 +29,7 @@ import { PropertyListing } from '../types';
 import { VacancyManagerModal } from '../components/VacancyManagerModal';
 import { BnbAvailabilityModal } from '../components/BnbAvailabilityModal';
 import { useMyListingsTour } from '../components/useListerTours';
+import { shareListing, formatKes } from '../utils/shareListing';
 
 const ListingCardImage: React.FC<{
   src?: string;
@@ -561,9 +563,9 @@ ${isRejected
 
                         <p className="text-xs sm:text-sm font-extrabold text-neutral-950 dark:text-[#F5F5F5] pt-0.5">
 
-                          KSh {(prop.type === 'BnB'
+                          {formatKes(prop.type === 'BnB'
                             ? prop.bnb?.pricePerNight ?? 0
-                            : prop.monthlyRent).toLocaleString()}
+                            : prop.monthlyRent)}
                           <span className="text-[10px] sm:text-xs font-normal text-neutral-500 dark:text-[#8A8A8A] ml-1">
                             {prop.type === 'BnB' ? '/ night' : '/ mo'}
                           </span>
@@ -646,9 +648,9 @@ ${isRejected
                       onKeyDown={(e) => e.stopPropagation()}
                     >
 
-                      <div className="grid grid-cols-1 gap-2">
+                      <div className="grid grid-cols-2 gap-2">
 
-                        {/* Neumorphic Edit Listing button */}
+                        {/* Neumorphic Edit Listing button (full width until the listing can be shared) */}
                         <button
                           type="button"
                           data-tour="listings-edit"
@@ -656,7 +658,38 @@ ${isRejected
                             e.stopPropagation();
                             handleEdit(prop.id);
                           }}
-                          className="
+                          className={`${prop.status === 'Approved' ? '' : 'col-span-2'}
+      w-full flex items-center justify-center gap-1.5
+      px-2 py-2
+      rounded-xl
+      bg-[#F7F3EC] dark:bg-[#202020]
+      text-[#242424] dark:text-[#F5F1E8]
+      border border-[#E2D3C2] dark:border-[#38322D]
+      shadow-[3px_3px_7px_rgba(0,0,0,0.08),-2px_-2px_6px_rgba(255,255,255,0.8)]
+      dark:shadow-[3px_3px_8px_rgba(0,0,0,0.5)]
+      hover:border-[#C49A6C]
+      active:scale-[0.97]
+      transition-all duration-200
+      cursor-pointer
+    `}
+                          title="Edit Listing"
+                        >
+                          <Edit className="w-3.5 h-3.5 shrink-0 text-[#946B46] dark:text-[#C49A6C]" />
+                          <span className="text-[10px] sm:text-xs font-semibold whitespace-nowrap">
+                            Edit Listing
+                          </span>
+                        </button>
+
+                        {/* Share: only approved listings can be opened by others */}
+                        {prop.status === 'Approved' && (
+                          <button
+                            type="button"
+                            data-tour="listings-share"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void shareListing(prop);
+                            }}
+                            className="
       w-full flex items-center justify-center gap-1.5
       px-2 py-2
       rounded-xl
@@ -670,13 +703,14 @@ ${isRejected
       transition-all duration-200
       cursor-pointer
     "
-                          title="Edit Listing"
-                        >
-                          <Edit className="w-3.5 h-3.5 shrink-0 text-[#946B46] dark:text-[#C49A6C]" />
-                          <span className="text-[10px] sm:text-xs font-semibold whitespace-nowrap">
-                            Edit Listing
-                          </span>
-                        </button>
+                            title="Share Listing"
+                          >
+                            <Share2 className="w-3.5 h-3.5 shrink-0 text-[#946B46] dark:text-[#C49A6C]" />
+                            <span className="text-[10px] sm:text-xs font-semibold whitespace-nowrap">
+                              Share
+                            </span>
+                          </button>
+                        )}
 
                         {/* Neumorphic Availability button */}
                         <button
@@ -688,6 +722,7 @@ ${isRejected
                           }}
 
                           className="
+  col-span-2
   w-full flex items-center justify-center gap-1.5
   px-2 py-2
   rounded-xl

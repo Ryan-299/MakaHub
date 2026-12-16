@@ -59,6 +59,7 @@ import { BnbAvailabilityModal } from '../components/BnbAvailabilityModal';
 import { BnbBookingCard, formatTime, type BnbBookingRequest } from '../components/BnbBookingCard';
 import { BnbRoomChooser, bnbRoomTypes } from '../components/BnbRoomChooser';
 import { openSignInPrompt } from '../components/SignInPrompt';
+import { shareListing } from '../utils/shareListing';
 
 // Short names for the long BnB amenity options in the host form.
 const BNB_AMENITY_LABELS: Record<string, string> = {
@@ -381,10 +382,28 @@ export const PropertyDetailView: React.FC = () => {
     setCurrentView('seeker-enquiries');
   };
 
+  // Opens Rentike's share panel (WhatsApp, Facebook, X, copy link ...).
   const handleShare = () => {
-    navigator.clipboard?.writeText?.(window.location.href);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+    void shareListing(property);
+  };
+
+  // Guests (e.g. from a shared link) can look, but sign in to call or save.
+  const handleCall = () => {
+    if (!currentUser) {
+      openSignInPrompt('Sign in to call the lister');
+      return;
+    }
+    if (property.lister.phone) {
+      window.location.href = `tel:${property.lister.phone}`;
+    }
+  };
+
+  const handleSave = () => {
+    if (!currentUser) {
+      openSignInPrompt('Sign in to save this place');
+      return;
+    }
+    toggleSaveProperty(property.id);
   };
 
   // Map icon helper for amenities
@@ -1097,6 +1116,18 @@ export const PropertyDetailView: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              {/* Share: one link instead of many status photos */}
+              {property.status === 'Approved' && (
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[var(--rentike-bronze)] hover:opacity-90 text-[#111111] font-bold font-sans rounded-lg text-xs transition-all shadow-xs cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Share Listing</span>
+                </button>
+              )}
+
               {/* Edit Listing: rentals use updateProperty, BnBs use updateBnb (in AddPropertyView). */}
               {(
                 <button
@@ -1442,28 +1473,41 @@ border border-[#E7DED2] dark:border-neutral-800
                 </div>
               ))}
             </div>
-            {/* Saved Heart - Top Left */}
-            {!isOwner && (
-              <button
-                type="button"
-                onClick={() => toggleSaveProperty(property.id)}
-                aria-label={isSaved ? 'Remove from saved properties' : 'Save property'}
-                className={`
-      absolute top-3 left-3
+            {/* Saved Heart and Share - Top Left */}
+            <div className="absolute top-3 left-3 flex items-center gap-2">
+              {!isOwner && (
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  aria-label={isSaved ? 'Remove from saved properties' : 'Save property'}
+                  className={`
       w-10 h-10 rounded-full
       flex items-center justify-center
       backdrop-blur-md border
       transition-all
       ${isSaved
-                    ? 'bg-red-500 text-white border-red-500'
-                    : 'bg-[#F7F3EC]/90 dark:bg-[#151515]/85 text-[var(--rentike-bronze)] border-white/60 dark:border-neutral-700'
-                  }
+                      ? 'bg-red-500 text-white border-red-500'
+                      : 'bg-[#F7F3EC]/90 dark:bg-[#151515]/85 text-[var(--rentike-bronze)] border-white/60 dark:border-neutral-700'
+                    }
       shadow-[4px_4px_12px_rgba(0,0,0,0.16)]
     `}
-              >
-                <Heart className={`w-5 h-5 ${isSaved ? 'fill-current' : ''}`} />
-              </button>
-            )}
+                >
+                  <Heart className={`w-5 h-5 ${isSaved ? 'fill-current' : ''}`} />
+                </button>
+              )}
+
+              {property.status === 'Approved' && (
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  aria-label="Share this listing"
+                  title="Share"
+                  className="w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md border bg-[#F7F3EC]/90 dark:bg-[#151515]/85 text-[var(--rentike-bronze)] border-white/60 dark:border-neutral-700 shadow-[4px_4px_12px_rgba(0,0,0,0.16)] transition-all cursor-pointer"
+                >
+                  <Share2 className="w-5 h-5" />
+                </button>
+              )}
+            </div>
 
             {/* Photo Dots */}
             {galleryImages.length > 1 && (
@@ -1600,11 +1644,7 @@ border border-[#E7DED2] dark:border-neutral-800
         <div className="hidden md:flex fixed bottom-6 right-6 z-[900] items-center gap-3">
           <button
             type="button"
-            onClick={() => {
-              if (property.lister.phone) {
-                window.location.href = `tel:${property.lister.phone}`;
-              }
-            }}
+            onClick={handleCall}
             disabled={!property.lister.phone}
             aria-label="Call Lister"
             title="Call Lister"
@@ -1633,11 +1673,7 @@ border border-[#E7DED2] dark:border-neutral-800
             {/* Call Button */}
             <button
               type="button"
-              onClick={() => {
-                if (property.lister.phone) {
-                  window.location.href = `tel:${property.lister.phone}`;
-                }
-              }}
+              onClick={handleCall}
               disabled={!property.lister.phone}
               className="flex-1 min-w-0 h-12 rounded-xl flex items-center justify-center gap-2 px-2 text-sm font-semibold bg-[#C49A6C] text-[#111111] shadow-sm active:scale-[0.98] transition-all disabled:opacity-40"
             >

@@ -7,6 +7,7 @@ import {
     ImageOff,
     ShieldCheck,
     Heart,
+    Share2,
 } from 'lucide-react';
 import type { PropertyListing } from '../types';
 import { useApp } from '../context/AppContext';
@@ -14,6 +15,7 @@ import {
     resolvePropertyCoordinates,
     calculateDistanceInKm,
 } from '../utils/kenyaGeocoding';
+import { shareListing, formatKes } from '../utils/shareListing';
 
 interface BnbCardProps {
     property: PropertyListing;
@@ -132,25 +134,40 @@ export const BnbCard: React.FC<BnbCardProps> = ({
                     </div>
                 </div>
 
-                {/* Price per night */}
-                <div className="flex items-baseline gap-1">
-                    {hasPrice ? (
-                        <>
-                            {roomTypeCount > 0 && (
-                                <span className="text-xs text-neutral-500">From</span>
-                            )}
-                            <span className="text-xl font-bold text-neutral-900 dark:text-white">
-                                KSh {bnb!.pricePerNight.toLocaleString()}
+                {/* Price per night, with Share at the end of the row */}
+                <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-baseline gap-1 min-w-0">
+                        {hasPrice ? (
+                            <>
+                                {roomTypeCount > 0 && (
+                                    <span className="text-xs text-neutral-500">From</span>
+                                )}
+                                <span className="text-xl font-bold text-neutral-900 dark:text-white whitespace-nowrap">
+                                    {formatKes(bnb!.pricePerNight)}
+                                </span>
+                                <span className="text-xs text-neutral-500">
+                                    / night
+                                </span>
+                            </>
+                        ) : (
+                            <span className="text-sm text-neutral-500">
+                                Price unavailable
                             </span>
-                            <span className="text-xs text-neutral-500">
-                                / night
-                            </span>
-                        </>
-                    ) : (
-                        <span className="text-sm text-neutral-500">
-                            Price unavailable
-                        </span>
-                    )}
+                        )}
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            void shareListing(property);
+                        }}
+                        aria-label={`Share ${property.name}`}
+                        title="Share"
+                        className="relative z-20 shrink-0 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#E2D3C2] bg-white/80 text-[#2563EB] transition-colors hover:bg-white dark:border-[#38312A] dark:bg-[#262626] dark:text-[#60A5FA] dark:hover:bg-[#2E2E2E]"
+                    >
+                        <Share2 className="h-4 w-4" />
+                    </button>
                 </div>
 
                 {/* Guest capacity */}

@@ -15,6 +15,8 @@ import {
   signInReasonFor,
 } from './components/SignInPrompt';
 import { EnableNotificationsCard } from './components/EnableNotificationsCard';
+import { ShareSheet } from './components/ShareSheet';
+import { parseSharedListingPath, findSharedListing } from './utils/shareListing';
 // Views
 import { WelcomeView } from './views/WelcomeView';
 import { SignupView } from './views/SignupView';
@@ -244,8 +246,79 @@ export default function App() {
     resolvedTheme,
     desktopSidebarExpanded,
     runAdminDemo,
-    setAdminActiveTab
+    setAdminActiveTab,
+    properties,
+    isPropertiesLoading,
+    selectedPropertyId,
+    setSelectedPropertyId,
   } = useApp();
+
+  // ---- Shared listing links: rentike.co.ke/p/<words>-<code> ----
+  // Read once when Rentike opens. Guests may view a shared listing without
+  // signing in; calling, chatting and saving still ask them to sign in.
+  const sharedCodeRef = useRef<string | null>(
+    typeof window !== 'undefined'
+      ? parseSharedListingPath(window.location.pathname)
+      : null
+  );
+  const [sharedPropertyId, setSharedPropertyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const code = sharedCodeRef.current;
+    if (!code) return;
+
+    // Wait until sign-in and the listings have loaded, so nothing else
+    // moves the screen away from the listing afterwards.
+    if (!isLoaded || (isSignedIn && !currentUser) || isPropertiesLoading) return;
+
+    // Let the start-up screen hand over first (it moves "welcome" to Home).
+    if (currentView === 'welcome') return;
+
+    sharedCodeRef.current = null;
+
+    const listing = findSharedListing(properties, code);
+
+    if (!listing) {
+      // Link to a listing that's gone or not approved: open Home instead.
+      window.history.replaceState({}, '', '/');
+      return;
+    }
+
+    setShowSplashScreen(false);
+    setSharedPropertyId(listing.id);
+    setSelectedPropertyId(listing.id);
+    setCurrentView('property-detail');
+  }, [
+    isLoaded,
+    isSignedIn,
+    currentUser,
+    isPropertiesLoading,
+    properties,
+    currentView,
+    setShowSplashScreen,
+    setSelectedPropertyId,
+    setCurrentView,
+  ]);
+
+  // Leaving the shared listing: tidy the address bar and end guest access.
+  useEffect(() => {
+    if (currentView === 'property-detail' && selectedPropertyId === sharedPropertyId) return;
+
+    if (sharedPropertyId) setSharedPropertyId(null);
+
+    if (
+      !sharedCodeRef.current &&
+      typeof window !== 'undefined' &&
+      window.location.pathname.startsWith('/p/')
+    ) {
+      window.history.replaceState({}, '', '/');
+    }
+  }, [currentView, selectedPropertyId, sharedPropertyId]);
+
+  const isViewingSharedListing =
+    currentView === 'property-detail' &&
+    sharedPropertyId !== null &&
+    selectedPropertyId === sharedPropertyId;
   // Listen for private admin route triggers (e.g. #admin, /admin, ?view=admin)
   useEffect(() => {
     const handleUrlRoute = () => {
@@ -604,6 +677,9 @@ export default function App() {
 
   // Personal screens require authentication.
   useEffect(() => {
+    // A listing opened from a shared link is open to guests.
+    if (isViewingSharedListing) return;
+
     if (isPublicView(currentView)) {
       if (!['welcome', 'login', 'signup'].includes(currentView)) {
         lastPublicViewRef.current = currentView;
@@ -627,7 +703,7 @@ export default function App() {
       openSignInPrompt(signInReasonFor(currentView));
       setCurrentView(lastPublicViewRef.current);
     }
-  }, [isSignedOut, isClerkHandshake, currentView, setCurrentView]);
+  }, [isSignedOut, isClerkHandshake, currentView, setCurrentView, isViewingSharedListing]);
 
   // Authentication and onboarding screens shown inside the popup.
   const authModalViews = [
@@ -644,7 +720,7 @@ export default function App() {
   // Keep the browsing page behind the authentication popup.
   const viewToShow =
     isAuthModalView ||
-      (isSignedOut && !isPublicView(currentView))
+      (isSignedOut && !isPublicView(currentView) && !isViewingSharedListing)
       ? lastPublicViewRef.current
       : currentView;
 
@@ -965,6 +1041,7 @@ export default function App() {
       {!currentView.startsWith('admin-') && <MobileNavbar />}
       <SignInPrompt />
       <EnableNotificationsCard />
+      <ShareSheet />
 
       {isAuthModalView && (
         <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">

@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Heart, MapPin, Star, Clock, AlertCircle, Video, Droplet, Zap, Wifi, ShieldCheck, House } from 'lucide-react';
+import { Heart, MapPin, Star, Clock, AlertCircle, Video, Droplet, Zap, Wifi, ShieldCheck, House, Share2 } from 'lucide-react';
 import { PropertyListing } from '../types';
 import { useApp } from '../context/AppContext';
 import { resolvePropertyCoordinates, calculateDistanceInKm } from '../utils/kenyaGeocoding';
 import { useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
+import { shareListing, formatKes } from '../utils/shareListing';
 
 interface PropertyCardProps {
   property: PropertyListing;
@@ -45,6 +46,23 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
     toggleSaveProperty(property.id);
   };
 
+  const handleShareClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    void shareListing(property);
+  };
+
+  const shareButton = (
+    <button
+      type="button"
+      onClick={handleShareClick}
+      aria-label={`Share ${property.name}`}
+      title="Share"
+      className="shrink-0 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center border border-[#E4D8C8] dark:border-[#2A2A2A] bg-white/80 dark:bg-[#1E1E1E] text-[var(--rentike-bronze)] hover:bg-white dark:hover:bg-[#262626] transition-colors cursor-pointer"
+    >
+      <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+    </button>
+  );
+
   const isAvailable = property.vacancies > 0;
 
   // Format rent in Kenyan Shillings
@@ -58,7 +76,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
     0,
     availableUnitTypes.length - 2
   );
-  const formattedRent = `KSh ${property.monthlyRent.toLocaleString()}`;
+  const formattedRent = formatKes(property.monthlyRent);
 
   // Amenities preview (top 3)
   const topAmenities = property.amenities.slice(0, 3).map((amenity) => {
@@ -170,10 +188,12 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
       <div className="p-3 sm:p-4 md:p-5 flex-1 flex flex-col justify-between bg-[#F8F3EB] dark:bg-[#151515] rounded-b-[22px]">
         <div>
           {/* Rent & Name */}
-          <div className="mb-1 sm:mb-1.5">
+          <div className="mb-1 sm:mb-1.5 flex items-start justify-between gap-2">
             <h3 className="font-bold text-neutral-900 dark:text-[#F5F5F5] text-xs sm:text-base md:text-lg group-hover:text-black dark:group-hover:text-white line-clamp-2 leading-snug font-sans">
               {property.name}
             </h3>
+            {/* Mixed-unit buildings show several prices, so share sits by the name */}
+            {property.type === 'Mixed Units' && shareButton}
           </div>
 
 
@@ -193,7 +213,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
                           {unit.type}
                         </p>
                         <p className="text-sm sm:text-base font-extrabold text-neutral-950 dark:text-[#F5F5F5]">
-                          KSh {unit.monthlyRent.toLocaleString()}
+                          {formatKes(unit.monthlyRent)}
                         </p>
                         <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
                           {unit.vacancies} available
@@ -215,13 +235,16 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
               )}
             </div>
           ) : (
-            <div className="flex items-baseline gap-1 mb-1.5 sm:mb-2.5">
-              <span className="text-sm sm:text-lg md:text-xl font-extrabold text-neutral-950 dark:text-[#F5F5F5]">
-                {formattedRent}
-              </span>
-              <span className="text-[10px] sm:text-xs font-medium text-neutral-500 dark:text-[#A3A3A3]">
-                /mo
-              </span>
+            <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2.5">
+              <div className="flex items-baseline gap-1 min-w-0">
+                <span className="text-sm sm:text-lg md:text-xl font-extrabold text-neutral-950 dark:text-[#F5F5F5] whitespace-nowrap">
+                  {formattedRent}
+                </span>
+                <span className="text-[10px] sm:text-xs font-medium text-neutral-500 dark:text-[#A3A3A3]">
+                  /mo
+                </span>
+              </div>
+              {shareButton}
             </div>
           )}
 
