@@ -92,7 +92,8 @@ export const PropertyDetailView: React.FC = () => {
     resolvedTheme,
     toggleTheme,
     setEditingPropertyId,
-    deletePropertyListing
+    deletePropertyListing,
+    desktopSidebarExpanded
   } = useApp();
   const recordView = useMutation(api.properties.recordView);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
@@ -1068,7 +1069,20 @@ export const PropertyDetailView: React.FC = () => {
     <div className="min-h-screen bg-[var(--rentike-bg)] pb-24 text-neutral-900 dark:text-[#F5F5F5] w-full max-w-full overflow-x-hidden sm:overflow-x-clip transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 lg:pt-6 space-y-5 sm:space-y-6 w-full min-w-0">
         {/* Top Breadcrumb & Actions Bar */}
-        <div className="fixed top-0 left-0 right-0 z-50 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3 bg-[var(--rentike-bg)] dark:bg-black border-b border-[#E7DED2]/60 dark:border-neutral-800">
+        <div className={`fixed top-0 left-0 right-0 z-50 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3 bg-[var(--rentike-bg)] dark:bg-black border-b border-[#E7DED2]/60 dark:border-neutral-800 ${desktopSidebarExpanded ? 'md:pl-72 lg:pl-72' : 'md:pl-28 lg:pl-28'}`}>
+
+          {/* Share: top left, stays on screen while scrolling */}
+          {property.status === 'Approved' && (
+            <button
+              type="button"
+              onClick={handleShare}
+              aria-label="Share this listing"
+              title="Share"
+              className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center border border-[#E2D3C2] dark:border-neutral-700 bg-[#F7F3EC] dark:bg-[#151515] text-[var(--rentike-bronze)] shadow-[4px_4px_10px_rgba(28,22,16,0.10),-4px_-4px_10px_rgba(255,255,255,0.9)] dark:shadow-[4px_4px_10px_rgba(0,0,0,0.45),-3px_-3px_8px_rgba(255,255,255,0.03)] transition-all cursor-pointer"
+            >
+              <Share2 className="w-[18px] h-[18px]" />
+            </button>
+          )}
 
           <button
             type="button"
@@ -1473,7 +1487,7 @@ border border-[#E7DED2] dark:border-neutral-800
                 </div>
               ))}
             </div>
-            {/* Saved Heart and Share - Top Left */}
+            {/* Saved Heart - Top Left */}
             <div className="absolute top-3 left-3 flex items-center gap-2">
               {!isOwner && (
                 <button
@@ -1496,17 +1510,6 @@ border border-[#E7DED2] dark:border-neutral-800
                 </button>
               )}
 
-              {property.status === 'Approved' && (
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  aria-label="Share this listing"
-                  title="Share"
-                  className="w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md border bg-[#F7F3EC]/90 dark:bg-[#151515]/85 text-[var(--rentike-bronze)] border-white/60 dark:border-neutral-700 shadow-[4px_4px_12px_rgba(0,0,0,0.16)] transition-all cursor-pointer"
-                >
-                  <Share2 className="w-5 h-5" />
-                </button>
-              )}
             </div>
 
             {/* Photo Dots */}
