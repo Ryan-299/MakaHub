@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X, SlidersHorizontal, MapPin, Check, RotateCcw, ChevronDown,
   Home, BedDouble, Store, Users, Banknote, CalendarDays, Sparkles, LayoutGrid,
@@ -32,13 +33,15 @@ const AMENITY_OPTIONS = [
   'Prepaid Electricity'
 ];
 
-const RENT_PRESETS = [
-  { label: 'Any', value: '' },
-  { label: 'Under 10k', min: 0, max: 10000 },
+// Same ranges as the budget chips on the home page, so both always agree.
+// (70k+ used to stop at 300,000 and hid bigger houses.)
+const RENT_PRESETS: { label: string; min: number | ''; max: number | '' }[] = [
+  { label: 'Any', min: '', max: '' },
+  { label: 'Under 10k', min: '', max: 9999 },
   { label: '10k - 20k', min: 10000, max: 20000 },
-  { label: '20k - 40k', min: 20000, max: 40000 },
-  { label: '40k - 70k', min: 40000, max: 70000 },
-  { label: '70k+', min: 70000, max: 300000 }
+  { label: '20k - 50k', min: 20001, max: 50000 },
+  { label: '50k - 100k', min: 50001, max: 100000 },
+  { label: '100k+', min: 100001, max: '' }
 ];
 
 // ---- BnB filter options ---------------------------------------------------
@@ -498,7 +501,10 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({ isOpen, onClose }) =
     handleClose();
   };
 
-  return (
+  // Rendered straight into <body>. The search bar's glass effect (blur) made
+  // "fixed" measure from the search bar instead of the screen, so the panel
+  // was only as tall as the search bar and the filters were cut off.
+  return createPortal(
     <div className="fixed inset-0 z-[100] overflow-hidden flex justify-end">
       {/* Backdrop */}
       <div
@@ -824,16 +830,20 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({ isOpen, onClose }) =
                 <div className="space-y-4 bg-[#F4EFE7] dark:bg-[#151515] p-4 rounded-2xl border border-[#E7DED2] dark:border-neutral-800 shadow-[6px_6px_14px_rgba(0,0,0,0.06),-6px_-6px_14px_rgba(255,255,255,0.75)] dark:shadow-[6px_6px_14px_rgba(0,0,0,0.45),-4px_-4px_10px_rgba(255,255,255,0.03)]">
                   {/* Quick Presets */}
                   <div className="flex flex-wrap gap-1.5 pb-1">
-                    {RENT_PRESETS.map((preset, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => applyPresetRent(preset.min ?? '', preset.max ?? '')}
-                        className="px-3 py-2 text-xs rounded-xl border border-[#E4D8C8] dark:border-[#2A2A2A] bg-[#F8F3EB] dark:bg-[#181818] text-neutral-800 dark:text-[#F5F5F5] hover:border-[var(--rentike-bronze)] hover:bg-[#F2E7D8] dark:hover:bg-[#24201C] transition-all"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
+                    {RENT_PRESETS.map((preset) => {
+                      const active = filters.minRent === preset.min && filters.maxRent === preset.max;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => applyPresetRent(preset.min, preset.max)}
+                          aria-pressed={active}
+                          className={`px-3 py-2 text-xs font-semibold rounded-xl border transition-all ${active ? CHIP_ACTIVE : CHIP_IDLE}`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
@@ -1082,6 +1092,7 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({ isOpen, onClose }) =
           </button>
         </div>
       </div>
-    </div >
+    </div>,
+    document.body
   );
 };

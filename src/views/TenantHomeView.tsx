@@ -73,6 +73,29 @@ const isNewListing = (listing: { createdAt?: string }) => {
 const newestFirst = <T extends { createdAt?: string }>(items: T[]) =>
   [...items].sort((a, b) => listedTime(b) - listedTime(a));
 
+// Budget chips under the tabs. Ranges, so each chip shows one group of homes.
+type BudgetPreset = { label: string; min: number | ''; max: number | '' };
+
+const MONTHLY_BUDGETS: BudgetPreset[] = [
+  { label: 'Any budget', min: '', max: '' },
+  { label: 'Under 10k', min: '', max: 9999 },
+  { label: '10k – 20k', min: 10000, max: 20000 },
+  { label: '20k – 50k', min: 20001, max: 50000 },
+  { label: '50k – 100k', min: 50001, max: 100000 },
+  { label: '100k+', min: 100001, max: '' },
+];
+
+// Same ranges as the filter drawer's "Price per night", so both agree.
+const NIGHTLY_BUDGETS: BudgetPreset[] = [
+  { label: 'Any price', min: '', max: '' },
+  { label: 'Under 3k', min: '', max: 2999 },
+  { label: '3k – 5k', min: 3000, max: 5000 },
+  { label: '5k – 10k', min: 5001, max: 10000 },
+  { label: '10k+', min: 10001, max: '' },
+];
+
+const kes = (value: number) => `KSh ${value.toLocaleString()}`;
+
 // Home rows by county, in this order. Anything elsewhere goes in "Other counties".
 const HOME_COUNTIES = ['Nakuru', 'Kiambu', 'Nairobi'] as const;
 
@@ -118,6 +141,8 @@ export const TenantHomeView: React.FC = () => {
     isFilterActive,
     setCurrentView,
     setSelectedPropertyId,
+    setFilters,
+    setBnbFilters,
     seekerLocation,
     resolvedTheme,
     toggleTheme,
@@ -252,6 +277,28 @@ export const TenantHomeView: React.FC = () => {
     Rentals: 'Rentals in ',
     BnBs: 'BnBs in ',
     Commercial: 'Shops in ',
+  };
+
+  // ---- Budget chips (share the filter drawer's settings) ----
+  const isNightly = activeTab === 'BnBs';
+  const budgetPresets = isNightly ? NIGHTLY_BUDGETS : MONTHLY_BUDGETS;
+  const currentMin = isNightly ? bnbFilters.minPrice : filters.minRent;
+  const currentMax = isNightly ? bnbFilters.maxPrice : filters.maxRent;
+  const monthlyBudgetActive = filters.minRent !== '' || filters.maxRent !== '';
+
+  const activeBudgetIndex = budgetPresets.findIndex(
+    (preset) => preset.min === currentMin && preset.max === currentMax
+  );
+
+  const applyBudget = (preset: BudgetPreset, index: number) => {
+    // Tapping the selected chip again clears it.
+    const next = index === activeBudgetIndex ? budgetPresets[0] : preset;
+
+    if (isNightly) {
+      setBnbFilters((prev) => ({ ...prev, minPrice: next.min, maxPrice: next.max }));
+    } else {
+      setFilters((prev) => ({ ...prev, minRent: next.min, maxRent: next.max }));
+    }
   };
 
   const openBnb = (id: string) => {
@@ -422,6 +469,38 @@ export const TenantHomeView: React.FC = () => {
             })}
           </div>
 
+          {/* Budget chips: monthly on All / Rentals / Commercial, nightly on BnBs */}
+          <div
+            id="tour-budget"
+            role="group"
+            aria-label={isNightly ? 'Price per night' : 'Monthly budget'}
+            className="flex w-full items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+          >
+            <span className="shrink-0 text-xs font-medium text-[#766B60] dark:text-[#A3A3A3]">
+              {isNightly ? 'Per night:' : 'Budget:'}
+            </span>
+
+            {budgetPresets.map((preset, index) => {
+              const selected = index === activeBudgetIndex;
+
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => applyBudget(preset, index)}
+                  aria-pressed={selected}
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${selected
+                    ? isNightly
+                      ? 'bg-[#2563EB] text-white'
+                      : 'bg-[#242424] text-white dark:bg-[#F5F1E8] dark:text-[#121212]'
+                    : 'border border-[#E2D3C2] bg-[#FFFDF9] text-[#6B6259] hover:bg-[#F0E8DD] dark:border-[#38312A] dark:bg-transparent dark:text-[#D6C8B7] dark:hover:bg-[#252525]'
+                    }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
 
         </section>
 
@@ -446,9 +525,13 @@ export const TenantHomeView: React.FC = () => {
                   {filters.propertyType}
                 </span>
               )}
-              {filters.maxRent !== '' && activeTab !== 'BnBs' && (
+              {monthlyBudgetActive && activeTab !== 'BnBs' && (
                 <span className="bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 border border-neutral-200 dark:border-neutral-700 px-2.5 py-1 rounded-md font-semibold">
-                  Up to KSh {Number(filters.maxRent).toLocaleString()}
+                  {filters.minRent !== '' && filters.maxRent !== ''
+                    ? `${kes(Number(filters.minRent))} – ${kes(Number(filters.maxRent))}`
+                    : filters.minRent !== ''
+                      ? `From ${kes(Number(filters.minRent))}`
+                      : `Up to ${kes(Number(filters.maxRent))}`}
                 </span>
               )}
               {activeTab === 'BnBs' &&
@@ -649,7 +732,27 @@ export const TenantHomeView: React.FC = () => {
         )}
 
         {/* NEW BNBS SECTION (last 2 weeks; every match when filtering) */}
-        {(activeTab === 'All' || activeTab === 'BnBs') &&
+        {/* All tab + monthly budget picked: BnBs are priced per night, so point there */}
+        {activeTab === 'All' && monthlyBudgetActive && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#BFD3F6] bg-[#EEF4FE] px-4 py-3 dark:border-[#24365A] dark:bg-[#121A2B]">
+            <p className="text-xs text-[#1E3A8A] dark:text-[#BFD3F6]">
+              BnBs are priced per night. Tap BnBs to filter by nightly price.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                // Monthly budget doesn't apply to BnBs, so clear it on the way.
+                setFilters((prev) => ({ ...prev, minRent: '', maxRent: '' }));
+                setActiveTab('BnBs');
+              }}
+              className="shrink-0 rounded-full bg-[#2563EB] px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+            >
+              BnBs
+            </button>
+          </div>
+        )}
+
+        {(activeTab === 'BnBs' || (activeTab === 'All' && !monthlyBudgetActive)) &&
           (showAllMatches || newBnbs.length > 0 || (activeTab === 'BnBs' && countyRows.length === 0)) && (
             <section id="new-bnbs-section" className="space-y-5">
               <div className="flex items-center justify-between border-b border-neutral-200 pb-2 dark:border-neutral-800">
