@@ -2,6 +2,7 @@ import React from 'react';
 import { Home, Search, Map, Heart, User, LayoutDashboard, Building2, PlusCircle, MessageSquare } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { openSignInPrompt } from './SignInPrompt';
+import { useUnseenSavedCount } from '../utils/savedBadge';
 export const MobileNavbar: React.FC = () => {
   const {
     currentView,
@@ -16,6 +17,7 @@ export const MobileNavbar: React.FC = () => {
     filterDrawerOpen,
     isListerMode
   } = useApp();
+  const unseenSavedCount = useUnseenSavedCount(savedProperties, currentView);
   const unreadInboxCount = seekerEnquiries.filter(
     (enq) => !enq.readBySeeker
   ).length;
@@ -137,9 +139,9 @@ export const MobileNavbar: React.FC = () => {
             >
               <Heart className="w-5 h-5 mb-0.5" />
               <span className="text-[10px]">Saved</span>
-              {savedProperties.length > 0 && (
+              {unseenSavedCount > 0 && (
                 <span className="absolute top-1 right-2 min-w-[16px] h-4 px-1 bg-red-600 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
-                  {savedProperties.length}
+                  {unseenSavedCount}
                 </span>
               )}
             </button>

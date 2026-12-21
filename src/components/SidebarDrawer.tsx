@@ -32,6 +32,7 @@ import { useApp } from '../context/AppContext';
 import lightLogo from '../assets/2D light mode.png';
 import darkLogo from '../assets/2D dark.png';
 import { HelpAndLegalModals, HelpLegalModalType } from './HelpAndLegalModals';
+import { useUnseenSavedCount } from '../utils/savedBadge';
 
 interface SidebarDrawerProps {
   isOpen: boolean;
@@ -70,6 +71,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
     isAdmin,
     notifications = [], setMapTarget,
   } = useApp();
+  const unseenSavedCount = useUnseenSavedCount(savedProperties, currentView);
   const unreadInboxCount = seekerEnquiries.filter(
     (enq) => !enq.readBySeeker
   ).length;
@@ -415,9 +417,9 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
                             strokeWidth={1.8}
                           />
 
-                          {!desktopExpanded && savedProperties.length > 0 && (
+                          {!desktopExpanded && unseenSavedCount > 0 && (
                             <span className="absolute -top-2 -right-2 min-w-4 h-4 px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[9px] font-bold">
-                              {savedProperties.length}
+                              {unseenSavedCount}
                             </span>
                           )}
                         </span>
@@ -429,9 +431,9 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
                         )}
                       </div>
 
-                      {desktopExpanded && savedProperties.length > 0 && (
+                      {desktopExpanded && unseenSavedCount > 0 && (
                         <span className="min-w-5 h-5 px-1.5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold">
-                          {savedProperties.length}
+                          {unseenSavedCount}
                         </span>
                       )}
 
@@ -931,9 +933,9 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
                       <Heart className="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
                       <span className={desktopExpanded ? '' : 'lg:hidden'}>Saved Properties</span>
                     </div>
-                    {savedProperties.length > 0 && (
+                    {unseenSavedCount > 0 && (
                       <span className="text-[10px] font-bold bg-neutral-900 text-white dark:bg-neutral-100 dark:text-black px-2 py-0.5 rounded-full">
-                        {savedProperties.length}
+                        {unseenSavedCount}
                       </span>
                     )}
                   </button>
