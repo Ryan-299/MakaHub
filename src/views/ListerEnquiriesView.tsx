@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ListerEnquiry } from '../types';
+import { RequestCards } from '../components/RequestCard';
+import { renderRichText, plainText } from '../utils/richText';
 
 export const ListerEnquiriesView: React.FC = () => {
   const {
@@ -864,8 +866,8 @@ export const ListerEnquiriesView: React.FC = () => {
 
                         <p className="mt-1 truncate text-xs text-neutral-600 dark:text-neutral-300">
                           {lastMsg
-                            ? `${lastMsg.senderRole === 'lister' ? 'You: ' : ''}${lastMsg.message}`
-                            : enq.message}
+                            ? `${lastMsg.senderRole === 'lister' ? 'You: ' : ''}${plainText(lastMsg.message)}`
+                            : plainText(enq.message)}
                         </p>
 
                       </div>
@@ -978,6 +980,13 @@ export const ListerEnquiriesView: React.FC = () => {
 
                 </div>
 
+                {/* Viewing / booking request cards (live; buttons for the lister) */}
+                <RequestCards
+                  enquiryId={activeEnquiry.id}
+                  viewer="lister"
+                  onUpdateVacancies={() => setCurrentView('my-listings')}
+                />
+
                 {/* Conversation Stream Container */}
 
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-0 bg-transparent shadow-none">
@@ -1047,7 +1056,7 @@ export const ListerEnquiriesView: React.FC = () => {
                             </div>
 
                             <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words text-[#242424] dark:text-[#F5F5F5]">
-                              {msg.message}
+                              {renderRichText(msg.message)}
                             </p>
                           </div>
 

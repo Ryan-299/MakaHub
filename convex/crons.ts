@@ -11,4 +11,19 @@ crons.daily(
     internal.properties.refreshOpenEndedBnbs
 );
 
+// Viewing and booking requests nobody answered within 48 hours become "expired".
+crons.hourly(
+    "expire unanswered requests",
+    { minuteUTC: 15 },
+    internal.requests.expireStale
+);
+
+// Tell seekers who tapped "Notify me" that a home is ready for viewing.
+// 05:00 UTC = 8:00 in Kenya.
+crons.daily(
+    "notify seekers when homes are ready",
+    { hourUTC: 5, minuteUTC: 0 },
+    internal.requests.notifyAvailable
+);
+
 export default crons;

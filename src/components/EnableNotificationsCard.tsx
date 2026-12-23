@@ -3,6 +3,14 @@ import { useMutation } from 'convex/react';
 import { BellRing, X } from 'lucide-react';
 import { api } from '../../convex/_generated/api';
 import { useApp } from '../context/AppContext';
+import {
+    PUSH_ENABLED_EVENT,
+    hasDeviceSubscription,
+    isInstalledApp,
+    isIos,
+    isPushSupported,
+    subscribeThisDevice,
+} from '../utils/pushNotifications';
 
 // ---------------------------------------------------------------------------
 // "Turn on notifications" card.
@@ -30,16 +38,6 @@ const HIDDEN_ON_VIEWS = new Set<string>([
     'notifications',
 ]);
 
-const decodeVapidKey = (key: string): Uint8Array<ArrayBuffer> => {
-    const padded = key + '='.repeat((4 - (key.length % 4)) % 4);
-    const binary = atob(padded.replace(/-/g, '+').replace(/_/g, '/'));
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes;
-};
-
 const readStorage = (key: string): string | null => {
     try {
         return localStorage.getItem(key);
@@ -53,29 +51,6 @@ const writeStorage = (key: string, value: string) => {
         localStorage.setItem(key, value);
     } catch {
         // Storage unavailable (private mode etc.) - the card just shows again later.
-    }
-};
-
-const isIos = () =>
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
-const isInstalledApp = () =>
-    window.matchMedia?.('(display-mode: standalone)').matches === true ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true;
-
-const isPushSupported = () =>
-    'serviceWorker' in navigator &&
-    'PushManager' in window &&
-    'Notification' in window;
-
-const hasDeviceSubscription = async (): Promise<boolean> => {
-    try {
-        const registration = await navigator.serviceWorker.getRegistration();
-        const subscription = await registration?.pushManager.getSubscription();
-        return Boolean(subscription);
-    } catch {
-        return false;
     }
 };
 
@@ -152,6 +127,13 @@ export function EnableNotificationsCard() {
         };
     }, [userId]);
 
+    // Turned on somewhere else (e.g. the dashboard tip): hide this card.
+    useEffect(() => {
+        const hide = () => setMode('hidden');
+        window.addEventListener(PUSH_ENABLED_EVENT, hide);
+        return () => window.removeEventListener(PUSH_ENABLED_EVENT, hide);
+    }, []);
+
     const snooze = () => {
         if (userId) {
             writeStorage(
@@ -169,8 +151,6 @@ export function EnableNotificationsCard() {
         setError(null);
         setBusy(true);
 
-        let createdSubscription: PushSubscription | null = null;
-
         try {
             // Must be the first thing after the tap, so phones show the question.
             const permission = await Notification.requestPermission();
@@ -185,50 +165,13 @@ export function EnableNotificationsCard() {
                 return;
             }
 
-            const publicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY;
-            if (!publicKey) {
-                throw new Error('VAPID public key is unavailable.');
-            }
-
-            const registration = await Promise.race([
-                navigator.serviceWorker.ready,
-                new Promise<ServiceWorkerRegistration>((_, reject) =>
-                    setTimeout(
-                        () => reject(new Error('Service worker was not ready after 10 seconds.')),
-                        10000
-                    )
-                ),
-            ]);
-
-            let subscription = await registration.pushManager.getSubscription();
-
-            if (!subscription) {
-                subscription = await registration.pushManager.subscribe({
-                    userVisibleOnly: true,
-                    applicationServerKey: decodeVapidKey(publicKey),
-                });
-                createdSubscription = subscription;
-            }
-
-            const keys = subscription.toJSON().keys;
-            if (!keys?.p256dh || !keys?.auth) {
-                throw new Error('Browser push subscription is missing its keys.');
-            }
-
-            await registerPushDevice({
-                endpoint: subscription.endpoint,
-                p256dh: keys.p256dh,
-                auth: keys.auth,
-                expirationTime: subscription.expirationTime ?? undefined,
-            });
+            // Signs this phone up and saves it in Convex (shared with the dashboard tip).
+            await subscribeThisDevice(registerPushDevice);
 
             console.info('Rentike: push subscription saved in Convex.');
             setMode('hidden');
         } catch (err) {
             console.error('Rentike: turning on notifications failed:', err);
-            if (createdSubscription) {
-                await createdSubscription.unsubscribe().catch(() => false);
-            }
             setError('Could not turn on notifications. Please try again.');
         } finally {
             setBusy(false);

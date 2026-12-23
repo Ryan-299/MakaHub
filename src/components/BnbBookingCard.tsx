@@ -1,6 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Minus, Plus, Send, ShieldCheck } from 'lucide-react';
+import { useQuery } from 'convex/react';
+import { api } from '../../convex/_generated/api';
+import type { Id } from '../../convex/_generated/dataModel';
 import type { BnbDetails } from '../types';
+import { BeamFrame } from './BeamFrame';
+import { MAX_NOTE_LENGTH, friendlyError } from '../utils/requestsUi';
+import { clearBookingIntent, readBookingIntent } from '../utils/bookingIntent';
 
 // ---------------------------------------------------------------------------
 // BnB "Check dates" card for the property detail page.
@@ -40,15 +46,15 @@ export const kenyaToday = (): number =>
     Math.floor((Date.now() + KENYA_OFFSET_MS) / DAY_MS);
 
 const dayDate = (day: number) => new Date(day * DAY_MS);
+const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const two = (n: number) => String(n).padStart(2, '0');
 
-export const formatDay = (day: number, withYear = false): string =>
-    dayDate(day).toLocaleDateString('en-GB', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        ...(withYear ? { year: 'numeric' } : {}),
-        timeZone: 'UTC',
-    });
+/** Day/month/year, as used in Kenya: "Thu, 24/12" or "Thu, 24/12/2026". */
+export const formatDay = (day: number, withYear = false): string => {
+    const d = dayDate(day);
+    const date = `${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}`;
+    return `${WEEKDAYS_SHORT[d.getUTCDay()]}, ${withYear ? `${date}/${d.getUTCFullYear()}` : date}`;
+};
 
 /** "14:00" -> "2:00 PM". Anything else is shown as typed. */
 export const formatTime = (time: string | undefined): string | null => {
@@ -65,8 +71,10 @@ export const formatTime = (time: string | undefined): string | null => {
 
 const ksh = (amount: number) => `KSh ${amount.toLocaleString()}`;
 
-const shortDay = (day: number) =>
-    dayDate(day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const shortDay = (day: number) => {
+    const d = dayDate(day);
+    return `${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}`;
+};
 
 /**
  * "Available 10 Dec – 19 Dec · 15 Dec booked" (blocked nights still ahead of
@@ -173,7 +181,8 @@ export type BnbBookingRequest = {
     nights: number;
     guests: number;
     estimatedTotal: number;
-    message: string;
+    note?: string; // questions for the host (goes into the chat)
+    roomTypeId?: string; // BnBs with several room types
 };
 
 const toDateString = (day: number) => dayDate(day).toISOString().slice(0, 10);
@@ -184,6 +193,9 @@ type BnbBookingCardProps = {
     hostName: string;
     isOwner: boolean;
     onAskHost: (request: BnbBookingRequest) => Promise<void>;
+    /** For showing nights other guests have already requested. */
+    propertyId?: string;
+    roomTypeId?: string;
 };
 
 export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
@@ -192,18 +204,43 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
     hostName,
     isOwner,
     onAskHost,
+    propertyId,
+    roomTypeId,
 }) => {
     const today = kenyaToday();
-    const schedule = useMemo(
+    const hostSchedule = useMemo(
         () => readSchedule(bnb, today),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [bnb.availableFrom, bnb.hostingDurationNights, bnb.minNights, bnb.maxNights, bnb.blockedDates, (bnb as { openEnded?: boolean }).openEnded, today]
+    );
+
+    // Nights other guests have asked for (live): they can't be picked, so two
+    // guests never ask for the same room on the same night.
+    const heldDates = useQuery(
+        api.requests.heldNights,
+        propertyId ? { propertyId: propertyId as Id<'properties'>, ...(roomTypeId ? { roomTypeId } : {}) } : 'skip'
+    );
+    const requestedDays = useMemo(() => {
+        const days = new Set<number>();
+        for (const date of heldDates ?? []) {
+            const day = toDayNumber(date);
+            if (day !== null) days.add(day);
+        }
+        return days;
+    }, [heldDates]);
+    const schedule = useMemo<BnbSchedule | null>(
+        () =>
+            hostSchedule && requestedDays.size > 0
+                ? { ...hostSchedule, blocked: new Set([...hostSchedule.blocked, ...requestedDays]) }
+                : hostSchedule,
+        [hostSchedule, requestedDays]
     );
 
     const [checkIn, setCheckIn] = useState<number | null>(null);
     const [checkOut, setCheckOut] = useState<number | null>(null);
     const [guests, setGuests] = useState(1);
     const [note, setNote] = useState<string | null>(null);
+    const [message, setMessage] = useState('');
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
 
@@ -216,7 +253,28 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
         const d = dayDate(schedule ? schedule.lastNight + 1 : today);
         return { year: d.getUTCFullYear(), month: d.getUTCMonth() };
     })();
-    const [viewMonth, setViewMonth] = useState(startMonth);
+    // "Choose new dates" from the chat: open on that month (inside the period).
+    const [viewMonth, setViewMonth] = useState(() => {
+        const intent = propertyId ? readBookingIntent(propertyId) : null;
+        const from = toDayNumber(intent?.from);
+        if (intent && (!intent.roomTypeId || intent.roomTypeId === roomTypeId) && from !== null && schedule) {
+            const day = Math.min(Math.max(from, schedule.firstBookable), schedule.lastNight);
+            const d = dayDate(day);
+            return { year: d.getUTCFullYear(), month: d.getUTCMonth() };
+        }
+        return startMonth;
+    });
+
+    // ...and bring the calendar into view, once.
+    useEffect(() => {
+        if (!propertyId) return;
+        const intent = readBookingIntent(propertyId);
+        if (!intent || (intent.roomTypeId && intent.roomTypeId !== roomTypeId)) return;
+        clearBookingIntent();
+        window.setTimeout(() => {
+            document.getElementById('bnb-booking-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 300);
+    }, [propertyId, roomTypeId]);
 
     const cardClass =
         'scroll-mt-24 bg-[#F7F3EC] dark:bg-[#151515] p-5 sm:p-6 rounded-2xl border border-[#E7DED2] dark:border-neutral-800 shadow-[5px_5px_12px_rgba(28,22,16,0.10),-5px_-5px_12px_rgba(255,255,255,0.92)] dark:shadow-[5px_5px_12px_rgba(0,0,0,0.45),-3px_-3px_8px_rgba(255,255,255,0.03)]';
@@ -330,28 +388,8 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
     const handleAsk = async () => {
         if (!readyToSend || checkIn === null || checkOut === null || sending) return;
 
-        const nightWord = nights === 1 ? 'night' : 'nights';
-        const guestWord = guests === 1 ? 'guest' : 'guests';
-        const priceParts =
-            `${nights} ${nightWord} × ${ksh(bnb.pricePerNight)}` +
-            (cleaningFee > 0 ? ` + ${ksh(cleaningFee)} cleaning fee` : '');
-        const hostFirstName = hostName.trim().split(/\s+/)[0] || 'there';
-
-        // One line per detail, so the host can read it at a glance. The chat
-        // bubbles keep line breaks (whitespace-pre-wrap) on both sides.
-        const message = [
-            `🏖️ Booking request · ${propertyName}`,
-            '',
-            `📅 Check-in: ${formatDay(checkIn, true)}`,
-            `📅 Check-out: ${formatDay(checkOut, true)}`,
-            `🌙 ${nights} ${nightWord} · 👥 ${guests} ${guestWord}`,
-            '',
-            `💰 Estimated total: ${ksh(estimatedTotal)}`,
-            priceParts,
-            '',
-            `Hi ${hostFirstName}, are these dates available? 😊`,
-        ].join('\n');
-
+        // The request becomes a card in both inboxes (Accept / Decline /
+        // Suggest other dates); the dates and price go into the chat too.
         setSending(true);
         setSendError(null);
         try {
@@ -361,11 +399,12 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
                 nights,
                 guests,
                 estimatedTotal,
-                message,
+                ...(message.trim() ? { note: message.trim() } : {}),
+                ...(roomTypeId ? { roomTypeId } : {}),
             });
         } catch (error) {
             console.error('Failed to send BnB booking request:', error);
-            setSendError("Couldn't send your request. Please try again.");
+            setSendError(friendlyError(error, "Couldn't send your request. Please try again."));
         } finally {
             setSending(false);
         }
@@ -379,7 +418,7 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
     ].filter(Boolean);
 
     return (
-        <section id="bnb-booking-section" className={`${cardClass} space-y-5`}>
+        <section id="bnb-booking-section" aria-label={`Check dates for ${propertyName}`} className={`${cardClass} space-y-5`}>
             <div>
                 {header}
                 <p className="-mt-2 text-sm text-neutral-500 dark:text-[#8A8A8A]">
@@ -397,7 +436,7 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
             </div>
 
             <p className="text-sm font-semibold text-neutral-900 dark:text-[#F5F5F5]">
-                {availabilitySummary(schedule)}
+                {availabilitySummary(hostSchedule ?? schedule)}
             </p>
 
             {/* Calendar */}
@@ -408,7 +447,7 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
                         onClick={() => shiftMonth(-1)}
                         disabled={!canGoBack}
                         aria-label="Previous month"
-                        className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--rentike-bronze)] hover:bg-[#F2E7D8] dark:hover:bg-[#24201C] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-[#2563EB] hover:bg-blue-50 dark:hover:bg-blue-950/40 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                     >
                         <ChevronLeft className="w-5 h-5" />
                     </button>
@@ -418,7 +457,7 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
                         onClick={() => shiftMonth(1)}
                         disabled={!canGoForward}
                         aria-label="Next month"
-                        className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--rentike-bronze)] hover:bg-[#F2E7D8] dark:hover:bg-[#24201C] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-[#2563EB] hover:bg-blue-50 dark:hover:bg-blue-950/40 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                     >
                         <ChevronRight className="w-5 h-5" />
                     </button>
@@ -440,6 +479,7 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
                         const open = isNightOpen(schedule, day);
                         const inPeriod = day >= schedule.firstBookable && day <= schedule.lastNight;
                         const takenNight = inPeriod && !open;
+                        const requestedNight = takenNight && requestedDays.has(day) && !(hostSchedule?.blocked.has(day) ?? false);
                         const isStart = day === checkIn;
                         const isEnd = day === checkOut;
                         const inStay =
@@ -449,11 +489,12 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
 
                         let look =
                             'text-neutral-300 dark:text-neutral-700'; // outside the hosting period
-                        if (open || checkOutOption) look = 'text-neutral-900 dark:text-[#F5F5F5] hover:bg-[#F2E7D8] dark:hover:bg-[#24201C]';
+                        if (open || checkOutOption) look = 'text-neutral-900 dark:text-[#F5F5F5] hover:bg-blue-50 dark:hover:bg-blue-950/40';
                         if (takenNight && !checkOutOption) look = 'text-neutral-400 dark:text-neutral-600 line-through';
+                        if (requestedNight && !checkOutOption) look = 'bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200';
 
-                        if (inStay) look = 'bg-green-100 dark:bg-green-900/40 text-green-900 dark:text-green-100';
-                        if (isStart || isEnd) look = 'bg-green-600 text-white font-bold';
+                        if (inStay) look = 'bg-blue-100 dark:bg-blue-900/40 text-blue-900 dark:text-blue-100';
+                        if (isStart || isEnd) look = 'bg-[#2563EB] text-white font-bold';
 
                         return (
                             <button
@@ -461,9 +502,9 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
                                 type="button"
                                 disabled={!tappable}
                                 onClick={() => handleDayTap(day)}
-                                aria-label={`${formatDay(day, true)}${takenNight ? ', not available' : ''}`}
+                                aria-label={`${formatDay(day, true)}${requestedNight ? ', requested by another guest' : takenNight ? ', not available' : ''}`}
                                 aria-pressed={isStart || isEnd}
-                                className={`h-10 rounded-xl text-sm transition-colors disabled:cursor-default ${tappable ? 'cursor-pointer' : ''} ${look}`}
+                                className={`h-10 rounded-full text-sm transition-colors disabled:cursor-default ${tappable ? 'cursor-pointer' : ''} ${look}`}
                             >
                                 {i + 1}
                             </button>
@@ -473,8 +514,13 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
 
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-neutral-500 dark:text-[#8A8A8A]">
                     <span className="inline-flex items-center gap-1.5">
-                        <span className="w-3 h-3 rounded bg-green-600" /> Your stay
+                        <span className="w-3 h-3 rounded-full bg-[#2563EB]" /> Your stay
                     </span>
+                    {requestedDays.size > 0 && (
+                        <span className="inline-flex items-center gap-1.5">
+                            <span className="w-3 h-3 rounded-full bg-amber-200 dark:bg-amber-800" /> Requested
+                        </span>
+                    )}
                     <span className="inline-flex items-center gap-1.5">
                         <span className="line-through">12</span> Not available
                     </span>
@@ -499,11 +545,11 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
                             }}
                             className="w-full text-left rounded-2xl border border-[#E7DED2] dark:border-neutral-800 bg-[#FBF8F2] dark:bg-[#1B1B1B] p-3 cursor-pointer"
                         >
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--rentike-bronze)]">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
                                 Check-in
                             </p>
                             <p className="mt-1 text-sm font-semibold text-neutral-900 dark:text-[#F5F5F5]">
-                                {checkIn !== null ? formatDay(checkIn) : 'Add date'}
+                                {checkIn !== null ? formatDay(checkIn, true) : 'Add date'}
                             </p>
                             {checkInTime && (
                                 <p className="text-[11px] text-neutral-500 dark:text-[#8A8A8A]">
@@ -524,11 +570,11 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
                             }}
                             className="w-full text-left rounded-2xl border border-[#E7DED2] dark:border-neutral-800 bg-[#FBF8F2] dark:bg-[#1B1B1B] p-3 cursor-pointer"
                         >
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--rentike-bronze)]">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
                                 Check-out
                             </p>
                             <p className="mt-1 text-sm font-semibold text-neutral-900 dark:text-[#F5F5F5]">
-                                {checkOut !== null ? formatDay(checkOut) : 'Add date'}
+                                {checkOut !== null ? formatDay(checkOut, true) : 'Add date'}
                             </p>
                             {checkOutTime && (
                                 <p className="text-[11px] text-neutral-500 dark:text-[#8A8A8A]">
@@ -551,7 +597,7 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
                                 onClick={() => setGuests((g) => Math.max(1, g - 1))}
                                 disabled={guests <= 1}
                                 aria-label="Fewer guests"
-                                className="w-9 h-9 rounded-full border border-[#E7DED2] dark:border-neutral-700 flex items-center justify-center text-[var(--rentike-bronze)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                                className="w-9 h-9 rounded-full border border-[#E7DED2] dark:border-neutral-700 flex items-center justify-center text-[#2563EB] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
                             >
                                 <Minus className="w-4 h-4" />
                             </button>
@@ -561,7 +607,7 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
                                 onClick={() => setGuests((g) => Math.min(maxGuests, g + 1))}
                                 disabled={guests >= maxGuests}
                                 aria-label="More guests"
-                                className="w-9 h-9 rounded-full border border-[#E7DED2] dark:border-neutral-700 flex items-center justify-center text-[var(--rentike-bronze)] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                                className="w-9 h-9 rounded-full border border-[#E7DED2] dark:border-neutral-700 flex items-center justify-center text-[#2563EB] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
                             >
                                 <Plus className="w-4 h-4" />
                             </button>
@@ -592,16 +638,33 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
                                 <span>{ksh(estimatedTotal)}</span>
                             </div>
                             <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                                The host confirms the dates and final price. You don't pay anything on Rentike.
+                                The host has 48 hours to accept. They confirm the dates and final price. You don't pay anything on Rentike.
                             </p>
                         </div>
                     )}
 
-                    <p className="flex items-start gap-2 rounded-xl bg-[#FBF8F2] dark:bg-[#1B1B1B] border border-[#E7DED2] dark:border-neutral-800 px-3 py-2.5 text-xs text-neutral-700 dark:text-neutral-300">
-                        <ShieldCheck className="w-4 h-4 shrink-0 text-[var(--rentike-bronze)]" />
+                    {/* Questions for the host (goes into the chat with the request) */}
+                    <div className="space-y-2">
+                        <label htmlFor="bnb-booking-note" className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                            Questions or a note for {hostName.trim().split(/\s+/)[0] || 'the host'}{' '}
+                            <span className="font-normal">(optional)</span>
+                        </label>
+                        <textarea
+                            id="bnb-booking-note"
+                            rows={2}
+                            maxLength={MAX_NOTE_LENGTH}
+                            value={message}
+                            onChange={(event) => setMessage(event.target.value)}
+                            placeholder="e.g. Is there parking? Can I check in early?"
+                            className="w-full resize-none rounded-xl border border-[#E7DED2] dark:border-neutral-700 bg-white dark:bg-[#1B1B1B] p-3 text-sm text-neutral-900 dark:text-[#F5F5F5] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                        />
+                    </div>
+
+                    <p className="flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                        <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
                         <span>
-                            <strong className="font-semibold text-[var(--rentike-bronze)]">Stay safe:</strong> Confirm the
-                            property exists before paying.
+                            <strong className="font-semibold">Stay safe:</strong> Rentike never asks you to send money
+                            to a personal number. Confirm the BnB exists before you pay.
                         </span>
                     </p>
 
@@ -610,15 +673,29 @@ export const BnbBookingCard: React.FC<BnbBookingCardProps> = ({
                     )}
 
                     <div className="flex items-center gap-3">
-                        <button
-                            type="button"
-                            onClick={() => void handleAsk()}
-                            disabled={!readyToSend || sending}
-                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#1D4ED8] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                            <Send className="w-4 h-4" />
-                            <span>{sending ? 'Sending…' : 'Request Stay'}</span>
-                        </button>
+                        {readyToSend && !sending ? (
+                            // The glowing edge shows once the stay is ready to send.
+                            <BeamFrame className="flex-1 h-12 rounded-xl bg-[#1E3A8A]" beam="#93C5FD" glow="#FFFFFF">
+                                <button
+                                    type="button"
+                                    onClick={() => void handleAsk()}
+                                    className="w-full h-full inline-flex items-center justify-center gap-2 rounded-[10px] bg-[#2563EB] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8] cursor-pointer"
+                                >
+                                    <Send className="w-4 h-4" />
+                                    <span>Request stay</span>
+                                </button>
+                            </BeamFrame>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => void handleAsk()}
+                                disabled={!readyToSend || sending}
+                                className="flex-1 h-12 inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#1D4ED8] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                                <Send className="w-4 h-4" />
+                                <span>{sending ? 'Sending…' : 'Request stay'}</span>
+                            </button>
+                        )}
                         {checkIn !== null && (
                             <button
                                 type="button"

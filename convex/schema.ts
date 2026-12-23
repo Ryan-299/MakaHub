@@ -2,6 +2,12 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { bnbDetailsValidator } from "./validators";
 
+const viewingSlot = v.union(
+  v.literal("morning"),
+  v.literal("afternoon"),
+  v.literal("evening")
+);
+
 export default defineSchema({
   properties: defineTable({
     name: v.string(),
@@ -142,6 +148,125 @@ export default defineSchema({
     .index("by_lister", ["listerId"])
     .index("by_property_status", ["propertyId", "status"]),
 
+
+  // ---------------------------------------------------------------
+  // Viewing requests (rentals) and booking requests (BnBs).
+  // One row per request. The chat stays in "enquiries"; the note the
+  // seeker types goes into that chat, so no free text is stored here.
+  // ---------------------------------------------------------------
+  requests: defineTable({
+    kind: v.union(v.literal("viewing"), v.literal("booking")),
+
+    propertyId: v.id("properties"),
+    propertyName: v.string(),
+    unitTypeId: v.optional(v.id("propertyUnitTypes")), // building with several unit types
+    unitTypeName: v.optional(v.string()), // also the BnB room type's name
+    roomTypeId: v.optional(v.string()), // BnB with several room types (bnb.unitTypes[].id)
+    listerId: v.string(),
+    seekerId: v.string(),
+    seekerName: v.string(),
+    enquiryId: v.optional(v.id("enquiries")), // the chat this request belongs to
+
+    // Viewing (rentals): one date, one or more times of day
+    viewingDate: v.optional(v.string()), // "YYYY-MM-DD"
+    viewingSlots: v.optional(v.array(viewingSlot)),
+    confirmedSlot: v.optional(viewingSlot), // the time the lister picked when accepting
+
+    // Booking (BnBs): worked out by the server, never trusted from the phone
+    checkIn: v.optional(v.string()), // "YYYY-MM-DD"
+    checkOut: v.optional(v.string()),
+    nights: v.optional(v.number()),
+    guests: v.optional(v.number()),
+    pricePerNight: v.optional(v.number()),
+    cleaningFee: v.optional(v.number()),
+    estimatedTotal: v.optional(v.number()),
+    bookingRef: v.optional(v.string()), // e.g. "RNT-2041", set when confirmed
+    checkedInAt: v.optional(v.number()), // BnB: when the host marked the guest as arrived
+
+    status: v.union(
+      v.literal("pending"), // waiting for the lister
+      v.literal("suggested"), // lister suggested other dates, waiting for the seeker
+      v.literal("accepted"),
+      v.literal("declined"),
+      v.literal("expired"), // nobody answered in time
+      v.literal("cancelled") // the seeker withdrew it
+    ),
+
+    declineReason: v.optional(
+      v.union(
+        v.literal("taken"), // rental already taken
+        v.literal("available_from"), // rental ready for viewing from a later date
+        v.literal("dates_booked"), // BnB dates already booked
+        v.literal("seeker_declined"), // seeker said no to suggested dates
+        v.literal("other")
+      )
+    ),
+    availableFrom: v.optional(v.string()), // "YYYY-MM-DD", with "available_from"
+    notifyWhenAvailable: v.optional(v.boolean()),
+    notifiedAt: v.optional(v.number()),
+
+    // Other dates the lister suggested
+    suggested: v.optional(
+      v.object({
+        viewingDate: v.optional(v.string()),
+        viewingSlots: v.optional(v.array(viewingSlot)),
+        checkIn: v.optional(v.string()),
+        checkOut: v.optional(v.string()),
+        nights: v.optional(v.number()),
+        estimatedTotal: v.optional(v.number()),
+      })
+    ),
+
+    // Times (milliseconds)
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    firstResponseAt: v.optional(v.number()), // lister's first answer (for reply time)
+    closedAt: v.optional(v.number()),
+    expiresAt: v.number(), // 48 hours after the last open step
+  })
+    .index("by_lister", ["listerId", "createdAt"])
+    .index("by_seeker", ["seekerId", "createdAt"])
+    .index("by_property_status", ["propertyId", "status"])
+    .index("by_enquiry", ["enquiryId"])
+    .index("by_status_expires", ["status", "expiresAt"])
+    .index("by_available_from", ["declineReason", "availableFrom"])
+    .index("by_booking_ref", ["bookingRef"]),
+
+  // History of every action on a request. Rows are only ever added.
+  requestEvents: defineTable({
+    requestId: v.id("requests"),
+    at: v.number(),
+    actorId: v.string(), // a user id, or "system"
+    actorRole: v.union(v.literal("seeker"), v.literal("lister"), v.literal("system")),
+    action: v.string(), // "created", "accepted", "declined", "suggested", "expired", ...
+    details: v.optional(
+      v.object({
+        viewingDate: v.optional(v.string()),
+        viewingSlots: v.optional(v.array(viewingSlot)),
+        confirmedSlot: v.optional(viewingSlot),
+        checkIn: v.optional(v.string()),
+        checkOut: v.optional(v.string()),
+        nights: v.optional(v.number()),
+        guests: v.optional(v.number()),
+        estimatedTotal: v.optional(v.number()),
+        reason: v.optional(v.string()),
+        availableFrom: v.optional(v.string()),
+      })
+    ),
+  }).index("by_request", ["requestId", "at"]),
+
+  // Call button taps, for the lister dashboard. Like views: one row per
+  // person per listing per month, and the owner's own taps never count.
+  callTaps: defineTable({
+    propertyId: v.id("properties"),
+    listerId: v.string(),
+    callerId: v.string(),
+    month: v.string(), // "YYYY-MM", Kenya time
+    tappedAt: v.number(),
+  })
+    .index("by_caller_property_month", ["callerId", "propertyId", "month"])
+    .index("by_lister_month", ["listerId", "month"])
+    .index("by_property_month", ["propertyId", "month"]),
 
   users: defineTable({
     userId: v.string(),

@@ -60,6 +60,8 @@ import { BnbBookingCard, formatTime, type BnbBookingRequest } from '../component
 import { BnbRoomChooser, bnbRoomTypes } from '../components/BnbRoomChooser';
 import { openSignInPrompt } from '../components/SignInPrompt';
 import { shareListing } from '../utils/shareListing';
+import { BeamFrame } from '../components/BeamFrame';
+import { RequestViewingSheet } from '../components/RequestViewingSheet';
 
 // Short names for the long BnB amenity options in the host form.
 const BNB_AMENITY_LABELS: Record<string, string> = {
@@ -85,7 +87,6 @@ export const PropertyDetailView: React.FC = () => {
     isSeekerMode,
     seekerEnquiries,
     sendEnquiry,
-    sendEnquiryReply,
     setTargetEnquiryId,
     isPropertySaved,
     toggleSaveProperty,
@@ -96,6 +97,8 @@ export const PropertyDetailView: React.FC = () => {
     desktopSidebarExpanded
   } = useApp();
   const recordView = useMutation(api.properties.recordView);
+  const recordCallTap = useMutation(api.callTaps.record);
+  const createBooking = useMutation(api.requests.createBooking);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const galleryRef = useRef<HTMLDivElement | null>(null);
@@ -105,6 +108,7 @@ export const PropertyDetailView: React.FC = () => {
   const [videoLoadError, setVideoLoadError] = useState(false);
   const [vacancyModalOpen, setVacancyModalOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [viewingSheetOpen, setViewingSheetOpen] = useState(false);
 
   const property =
     properties.find((p) => p.id === selectedPropertyId) ||
@@ -353,33 +357,25 @@ export const PropertyDetailView: React.FC = () => {
   // "Ask host to book": sends the dates as a message in the enquiry chat.
   // If this seeker already chats with the host about this BnB, the request
   // goes into that same conversation instead of starting a new one.
+  // BnB "Request stay": a real booking request the host can Accept, Decline
+  // or answer with other dates. It opens (or continues) the chat with the host.
+  // Errors (dates just taken, etc.) are shown by the booking card itself.
   const handleBnbBookingRequest = async (request: BnbBookingRequest) => {
     if (!currentUser) {
       openSignInPrompt('Sign in to ask the host to book');
       return;
     }
 
-    const existingEnquiry = seekerEnquiries.find(
-      (enquiry) => enquiry.propertyId === property.id
-    );
+    const result = await createBooking({
+      propertyId: property.id as Id<'properties'>,
+      ...(request.roomTypeId ? { roomTypeId: request.roomTypeId } : {}),
+      checkIn: request.checkIn,
+      checkOut: request.checkOut,
+      guests: request.guests,
+      ...(request.note ? { note: request.note } : {}),
+    });
 
-    if (existingEnquiry) {
-      await sendEnquiryReply(existingEnquiry.id, request.message);
-      setTargetEnquiryId(existingEnquiry.id);
-      setCurrentView('seeker-enquiries');
-      return;
-    }
-
-    // sendEnquiry returns the new conversation's id (its type in AppContext says void).
-    const newEnquiryId = (await sendEnquiry(
-      property.id,
-      currentUser.name || 'Seeker',
-      currentUser.phone || '',
-      currentUser.email || '',
-      request.message
-    )) as unknown as string;
-
-    setTargetEnquiryId(newEnquiryId);
+    setTargetEnquiryId(String(result.enquiryId));
     setCurrentView('seeker-enquiries');
   };
 
@@ -394,6 +390,8 @@ export const PropertyDetailView: React.FC = () => {
       openSignInPrompt('Sign in to call the lister');
       return;
     }
+    // Counted for the lister's dashboard. Never stops the call.
+    void recordCallTap({ propertyId: property.id as Id<'properties'> }).catch(() => { });
     if (property.lister.phone) {
       window.location.href = `tel:${property.lister.phone}`;
     }
@@ -405,6 +403,17 @@ export const PropertyDetailView: React.FC = () => {
       return;
     }
     toggleSaveProperty(property.id);
+  };
+
+  // Rentals and shops: "Request viewing" opens the viewing pop-up
+  // (date + times of day). BnBs keep "Check dates".
+  const canRequestViewing = !bnb && property.status === 'Approved';
+  const handleRequestViewing = () => {
+    if (!currentUser) {
+      openSignInPrompt('Sign in to request a viewing');
+      return;
+    }
+    setViewingSheetOpen(true);
   };
 
   // Map icon helper for amenities
@@ -960,6 +969,7 @@ export const PropertyDetailView: React.FC = () => {
       {bnb && hasRooms && (
         <BnbRoomChooser
           key={property.id}
+          propertyId={property.id}
           bnb={bnb}
           propertyName={property.name}
           hostName={property.lister?.name || 'there'}
@@ -970,6 +980,7 @@ export const PropertyDetailView: React.FC = () => {
       {bnb && !hasRooms && (
         <BnbBookingCard
           key={property.id}
+          propertyId={property.id}
           bnb={bnb}
           propertyName={property.name}
           hostName={property.lister?.name || 'there'}
@@ -1656,14 +1667,28 @@ border border-[#E7DED2] dark:border-neutral-800
             <Phone className="h-5 w-5" />
           </button>
 
-          <button
-            type="button"
-            onClick={bnb ? scrollToBnbBooking : handleDirectEnquiry}
-            className="flex h-12 items-center justify-center gap-2 rounded-full bg-[#B8895E] px-5 text-xs font-semibold text-white shadow-[4px_5px_12px_rgba(82,49,24,0.28)] transition-all duration-200 hover:bg-[#A67950] active:scale-95"
-          >
-            {bnb ? <CalendarDays className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
-            <span>{bnb ? 'Check dates' : 'Send Enquiry'}</span>
-          </button>
+          {canRequestViewing ? (
+            // Questions go in the request's note; the chat opens with the request.
+            <BeamFrame className="h-12 rounded-full bg-[#8E6640] shadow-[4px_5px_12px_rgba(82,49,24,0.28)]" beam="#F3D9B8" glow="#FFFFFF">
+              <button
+                type="button"
+                onClick={handleRequestViewing}
+                className="flex h-full w-full items-center justify-center gap-2 rounded-full bg-[#B8895E] px-5 text-xs font-semibold text-white transition-colors duration-200 hover:bg-[#A67950] active:scale-95"
+              >
+                <CalendarDays className="h-4 w-4" />
+                <span>Request viewing</span>
+              </button>
+            </BeamFrame>
+          ) : (
+            <button
+              type="button"
+              onClick={bnb ? scrollToBnbBooking : handleDirectEnquiry}
+              className="flex h-12 items-center justify-center gap-2 rounded-full bg-[#B8895E] px-5 text-xs font-semibold text-white shadow-[4px_5px_12px_rgba(82,49,24,0.28)] transition-all duration-200 hover:bg-[#A67950] active:scale-95"
+            >
+              {bnb ? <CalendarDays className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
+              <span>{bnb ? 'Check dates' : 'Send Enquiry'}</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -1684,22 +1709,29 @@ border border-[#E7DED2] dark:border-neutral-800
               <span>Call</span>
             </button>
 
-            {/* Enquiry / Booking Button */}
-            <button
-              type="button"
-              onClick={bnb ? scrollToBnbBooking : handleDirectEnquiry}
-              className={`${bnb ? 'flex-[2]' : 'flex-1'} min-w-0 h-12 rounded-xl flex items-center justify-center gap-2 px-2 text-xs sm:text-sm font-semibold bg-[#191919] dark:bg-[#F7F5F1] text-white dark:text-[#111111] shadow-sm active:scale-[0.98] transition-all`}
-            >
-              {bnb ? (
-                <CalendarDays className="w-5 h-5 shrink-0" />
-              ) : (
-                <MessageSquare className="w-5 h-5 shrink-0" />
-              )}
-
-              <span className="whitespace-nowrap">
-                {bnb ? 'Check dates' : 'Send Enquiry'}
-              </span>
-            </button>
+            {/* Viewing / Booking / Enquiry Button. Rentals: questions go in the
+                request's note, and the chat opens with the request. */}
+            {canRequestViewing ? (
+              <BeamFrame className="flex-[2] min-w-0 h-12 rounded-xl bg-[#3A322B] dark:bg-[#CDBBA5]" beam="#C49A6C" glow="#FFE7C7">
+                <button
+                  type="button"
+                  onClick={handleRequestViewing}
+                  className="w-full h-full rounded-[10px] flex items-center justify-center gap-2 px-2 text-xs sm:text-sm font-semibold bg-[#191919] dark:bg-[#F7F5F1] text-white dark:text-[#111111] active:scale-[0.98] transition-transform"
+                >
+                  <CalendarDays className="w-5 h-5 shrink-0" />
+                  <span className="whitespace-nowrap">Request viewing</span>
+                </button>
+              </BeamFrame>
+            ) : (
+              <button
+                type="button"
+                onClick={bnb ? scrollToBnbBooking : handleDirectEnquiry}
+                className={`${bnb ? 'flex-[2]' : 'flex-1'} min-w-0 h-12 rounded-xl flex items-center justify-center gap-2 px-2 text-xs sm:text-sm font-semibold bg-[#191919] dark:bg-[#F7F5F1] text-white dark:text-[#111111] shadow-sm active:scale-[0.98] transition-all`}
+              >
+                {bnb ? <CalendarDays className="w-5 h-5 shrink-0" /> : <MessageSquare className="w-5 h-5 shrink-0" />}
+                <span className="whitespace-nowrap">{bnb ? 'Check dates' : 'Send Enquiry'}</span>
+              </button>
+            )}
 
           </div>
         </div>
@@ -1710,6 +1742,29 @@ border border-[#E7DED2] dark:border-neutral-800
         <ContactListerModal
           property={property}
           onClose={() => setContactModalOpen(false)}
+        />
+      )}
+
+      {/* Request a viewing (rentals and shops) */}
+      {!isOwner && viewingSheetOpen && (
+        <RequestViewingSheet
+          propertyId={property.id}
+          propertyName={property.name}
+          unitTypes={
+            property.type === 'Mixed Units'
+              ? (mixedUnitRecords ?? []).map((unit) => ({
+                id: String(unit._id),
+                type: unit.type,
+                vacancies: unit.vacancies,
+              }))
+              : undefined
+          }
+          onClose={() => setViewingSheetOpen(false)}
+          onSent={(enquiryId) => {
+            setViewingSheetOpen(false);
+            setTargetEnquiryId(enquiryId);
+            setCurrentView('seeker-enquiries');
+          }}
         />
       )}
 

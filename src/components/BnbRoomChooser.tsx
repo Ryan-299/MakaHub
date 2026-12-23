@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BedDouble, Bath, Building, Check, Users } from 'lucide-react';
 import type { BnbDetails } from '../types';
 import { BnbBookingCard, type BnbBookingRequest } from './BnbBookingCard';
+import { readBookingIntent } from '../utils/bookingIntent';
 
 // ---------------------------------------------------------------------------
 // BnBs with several room types (e.g. Standard and Deluxe): the guest picks a
@@ -74,6 +75,7 @@ const cardClass =
     'bg-[#F7F3EC] dark:bg-[#151515] p-5 sm:p-6 rounded-2xl border border-[#E7DED2] dark:border-neutral-800 shadow-[5px_5px_12px_rgba(28,22,16,0.10),-5px_-5px_12px_rgba(255,255,255,0.92)] dark:shadow-[5px_5px_12px_rgba(0,0,0,0.45),-3px_-3px_8px_rgba(255,255,255,0.03)] space-y-4';
 
 type BnbRoomChooserProps = {
+    propertyId: string;
     bnb: BnbDetails;
     propertyName: string;
     hostName: string;
@@ -82,6 +84,7 @@ type BnbRoomChooserProps = {
 };
 
 export const BnbRoomChooser: React.FC<BnbRoomChooserProps> = ({
+    propertyId,
     bnb,
     propertyName,
     hostName,
@@ -91,10 +94,12 @@ export const BnbRoomChooser: React.FC<BnbRoomChooserProps> = ({
     const rooms = bnbRoomTypes(bnb);
     const bookable = (room: BnbRoomType) => roomAsBnb(bnb, room).accepting;
 
-    // Start with the first room that is taking bookings.
-    const [selectedId, setSelectedId] = useState<string | null>(
-        () => (rooms.find(bookable) ?? rooms[0])?.id ?? null
-    );
+    // Start with the room from "Choose new dates", else the first room taking bookings.
+    const [selectedId, setSelectedId] = useState<string | null>(() => {
+        const wanted = readBookingIntent(propertyId)?.roomTypeId;
+        if (wanted && rooms.some((room) => room.id === wanted)) return wanted;
+        return (rooms.find(bookable) ?? rooms[0])?.id ?? null;
+    });
     const selected = rooms.find((room) => room.id === selectedId) ?? rooms[0];
 
     if (!selected) return null;
@@ -125,8 +130,8 @@ export const BnbRoomChooser: React.FC<BnbRoomChooserProps> = ({
                                 onClick={() => setSelectedId(room.id)}
                                 aria-pressed={isSelected}
                                 className={`w-full text-left rounded-2xl border p-4 transition-colors cursor-pointer ${isSelected
-                                    ? 'border-2 border-[var(--rentike-bronze)] bg-[#F2E7D8] dark:bg-[#24201C]'
-                                    : 'border-[#E7DED2] dark:border-neutral-800 bg-[#FBF8F2] dark:bg-[#1B1B1B] hover:bg-[#F2E7D8] dark:hover:bg-[#24201C]'
+                                    ? 'border-2 border-[#2563EB] bg-blue-50 dark:bg-blue-950/30'
+                                    : 'border-[#E7DED2] dark:border-neutral-800 bg-[#FBF8F2] dark:bg-[#1B1B1B] hover:bg-blue-50/60 dark:hover:bg-blue-950/20'
                                     }`}
                             >
                                 <div className="flex items-start justify-between gap-3">
@@ -141,7 +146,7 @@ export const BnbRoomChooser: React.FC<BnbRoomChooserProps> = ({
                                     </div>
                                     <span
                                         className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center border ${isSelected
-                                            ? 'bg-[var(--rentike-bronze)] border-[var(--rentike-bronze)] text-white'
+                                            ? 'bg-[#2563EB] border-[#2563EB] text-white'
                                             : 'border-[#D9CBB8] dark:border-neutral-600'
                                             }`}
                                     >
@@ -198,7 +203,9 @@ export const BnbRoomChooser: React.FC<BnbRoomChooserProps> = ({
                 propertyName={`${propertyName} · ${selected.name}`}
                 hostName={hostName}
                 isOwner={isOwner}
-                onAskHost={onAskHost}
+                propertyId={propertyId}
+                roomTypeId={selected.id}
+                onAskHost={(request) => onAskHost({ ...request, roomTypeId: selected.id })}
             />
         </>
     );

@@ -3,6 +3,7 @@ import { formatRelativeTime } from '../utils/formatTime';
 import React, { useState, useEffect, useRef } from 'react';
 import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
+import type { Id } from '../../convex/_generated/dataModel';
 import {
   ArrowLeft,
   MessageSquare,
@@ -29,6 +30,9 @@ import {
 import { useApp } from '../context/AppContext';
 import { ListerEnquiry } from '../types';
 import { useMessagesTour } from '../components/useMessagesTour';
+import { RequestCards } from '../components/RequestCard';
+import { renderRichText, plainText } from '../utils/richText';
+import { saveBookingIntent } from '../utils/bookingIntent';
 
 export const SeekerEnquiriesView: React.FC = () => {
   const {
@@ -75,6 +79,7 @@ export const SeekerEnquiriesView: React.FC = () => {
   const submitConversationReport = useMutation(
     api.conversationReports.submit
   );
+  const recordCallTap = useMutation(api.callTaps.record);
 
   const {
     isAuthenticated: convexAuthed,
@@ -343,6 +348,8 @@ export const SeekerEnquiriesView: React.FC = () => {
               type="button"
               onClick={() => {
                 if (relatedProperty?.lister?.phone) {
+                  // Counted for the lister's dashboard. Never stops the call.
+                  void recordCallTap({ propertyId: relatedProperty.id as Id<'properties'> }).catch(() => { });
                   window.location.href = `tel:${relatedProperty.lister.phone}`;
                 }
               }}
@@ -957,10 +964,10 @@ export const SeekerEnquiriesView: React.FC = () => {
                             {(lastMsg.senderId
                               ? lastMsg.senderId === currentUser?.id
                               : lastMsg.senderRole === 'seeker') ? 'You: ' : ''}
-                            {lastMsg.message}
+                            {plainText(lastMsg.message)}
                           </>
                         ) : (
-                          enq.message
+                          plainText(enq.message)
                         )}
                       </p>
                     </div>
@@ -1017,10 +1024,26 @@ export const SeekerEnquiriesView: React.FC = () => {
 
                 <div className="mt-2 flex items-center justify-center gap-1.5 rounded-lg bg-[#FBF6EF] dark:bg-[#201A14] px-3 py-2 text-center text-[11px] text-[#8A5A2B] dark:text-[#C49A6C]">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                  <span>Stay safe: Confirm the property exists before paying.</span>
+                  <span>
+                    {relatedProperty?.type === 'BnB'
+                      ? 'Stay safe: Rentike never asks you to send money to a personal number.'
+                      : 'Stay safe: Rentike never asks you for rent or a deposit. Only pay for a house you have seen in person.'}
+                  </span>
                 </div>
 
               </div>
+
+              {/* Viewing / booking request cards (live; buttons for the seeker) */}
+              <RequestCards
+                enquiryId={activeEnquiry.id}
+                viewer="seeker"
+                onChooseDates={(choice) => {
+                  // Opens the BnB's calendar on the same room and month.
+                  saveBookingIntent(choice);
+                  setSelectedPropertyId(choice.propertyId);
+                  setCurrentView('property-detail');
+                }}
+              />
 
               {/* Conversation Stream Container */}
               <div className="bg-transparent dark:bg-[#111111] flex flex-1 min-h-0 flex-col overflow-hidden md:flex md:flex-col md:flex-1">
@@ -1095,7 +1118,7 @@ export const SeekerEnquiriesView: React.FC = () => {
                               : 'text-neutral-800 dark:text-[#E0E0E0] font-sans'
                               }`}
                           >
-                            {msg.message}
+                            {renderRichText(msg.message)}
                           </p>
                         </div>
 

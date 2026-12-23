@@ -622,7 +622,7 @@ const DateField: React.FC<{
             <div className="absolute left-0 top-full z-50 mt-2 max-w-[calc(100vw-3rem)] rounded-xl border border-[#B48353]/40 bg-[#F8F5EF] dark:bg-[#202020] p-2 shadow-2xl">
                 <DayPicker
                     mode="single"
-                    weekStartsOn={0}
+                    weekStartsOn={1}
                     selected={value ? new Date(`${value}T12:00:00`) : undefined}
                     defaultMonth={
                         value || openMonth ? new Date(`${value || openMonth}T12:00:00`) : undefined
@@ -744,9 +744,9 @@ const calendarStyle = {
     '--rdp-day_button-height': '34px',
 } as React.CSSProperties;
 
-// Green = open, grey = blocked. Set on the button itself, because the
-// calendar's own stylesheet overrides Tailwind colour classes on days.
-const OPEN_NIGHT: React.CSSProperties = { backgroundColor: '#047857', color: '#FFFFFF' };
+// Blue = open (BnB colour), grey = blocked. Set on the button itself, because
+// the calendar's own stylesheet overrides Tailwind colour classes on days.
+const OPEN_NIGHT: React.CSSProperties = { backgroundColor: '#2563EB', color: '#FFFFFF' };
 const BLOCKED_NIGHT: React.CSSProperties = {
     backgroundColor: '#6B7280',
     color: '#FFFFFF',
@@ -798,7 +798,7 @@ export const BlockNightsCalendar: React.FC<{
         <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-semibold">Availability Preview</p>
-                <span className="text-xs text-green-600">
+                <span className="text-xs font-semibold text-[#2563EB]">
                     {openCount} of {nights.length} nights available
                 </span>
             </div>
@@ -808,7 +808,7 @@ export const BlockNightsCalendar: React.FC<{
                     the calendar start again on the new month). */}
                 <div key={from} className="w-full">
                     <DayPicker
-                        weekStartsOn={0}
+                        weekStartsOn={1}
                         defaultMonth={monthOf(from)}
                         startMonth={monthOf(from)}
                         endMonth={monthOf(lastNight)}
@@ -828,8 +828,12 @@ export const BlockNightsCalendar: React.FC<{
             </div>
 
             <div className="flex items-center gap-4 text-xs text-[#A3A3A3]">
-                <span>{'\u{1F7E2}'} Available</span>
-                <span>{'\u26AA'} Blocked</span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-full bg-[#2563EB]" /> Available
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-full bg-[#6B7280]" /> Blocked
+                </span>
             </div>
             <p className="text-xs text-[#77716C] dark:text-[#A3A3A3]">{hint}</p>
         </div>
@@ -1015,7 +1019,7 @@ export const BnbUnitTypesEditor: React.FC<BnbUnitTypesEditorProps> = ({
                 {end && (
                     <div className="flex justify-between gap-3 rounded-xl p-3 bg-[#F0EBE4] dark:bg-[#292521]">
                         <span className="text-sm font-semibold">Hosting period ends</span>
-                        <span className="text-sm font-bold text-green-600">
+                        <span className="text-sm font-bold text-[#2563EB]">
                             {draft.openEnded ? 'Always open' : shortDate(end)}
                         </span>
                     </div>

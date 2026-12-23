@@ -53,7 +53,8 @@ async function getCryptoKey(): Promise<CryptoKey> {
   );
 }
 
-async function encryptMessage(plaintext: string): Promise<string> {
+// Also used by convex/requests.ts, so request notes are stored the same way.
+export async function encryptMessage(plaintext: string): Promise<string> {
   if (!plaintext || plaintext.startsWith(ENCRYPTED_PREFIX)) {
     return plaintext;
   }
