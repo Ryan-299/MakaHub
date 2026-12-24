@@ -4,8 +4,6 @@ import {
   Map,
   MapPin,
   Heart,
-  Mail,
-  MessageSquare,
   Building2,
   Sun,
   Moon,
@@ -21,12 +19,13 @@ import {
   ChevronRight,
   CreditCard,
   LayoutDashboard,
-  PlusCircle,
   AlertTriangle,
   User,
   Users,
   ShieldAlert,
-  Activity
+  Activity,
+  CalendarCheck,
+  Bell
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import lightLogo from '../assets/2D light mode.png';
@@ -140,7 +139,28 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
 
   const listerBadgeCount =
     totalListerUnreadCount + unreadInboxCount + unreadActivityCount;
-  const [messagesOpen, setMessagesOpen] = React.useState(false);
+
+  // Activity = chats and requests, Updates = everything else. Same totals as
+  // the old Messages badge, split in two.
+  const seekerActivityBadge = unreadInboxCount + unreadListerInboxCount;
+  const seekerUpdatesBadge = seekerBadgeCount - seekerActivityBadge;
+  const listerActivityBadge = unreadListerInboxCount + unreadInboxCount;
+  const listerUpdatesBadge = listerBadgeCount - listerActivityBadge;
+
+  const inMessages = ['seeker-enquiries', 'my-enquiries', 'lister-enquiries'].includes(currentView);
+  const activityOpen = inMessages && messageTab === 'inbox';
+  const updatesOpen = inMessages && messageTab !== 'inbox';
+
+  const openActivity = (view: 'seeker-enquiries' | 'lister-enquiries') => {
+    setTargetEnquiryId(null);
+    setMessageTab('inbox');
+    navigateTo(view);
+  };
+  const openUpdates = (view: 'seeker-enquiries' | 'lister-enquiries') => {
+    setTargetEnquiryId(null);
+    setMessageTab('activity');
+    navigateTo(view);
+  };
 
   const [activeLegalModal, setActiveLegalModal] = useState<HelpLegalModalType>(null);
   const isDark = resolvedTheme === 'dark';
@@ -275,30 +295,42 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
               <div className="pt-5">
                 {[
                   {
+                    key: 'dashboard',
                     label: 'Dashboard',
-                    view: 'lister-dashboard',
                     Icon: LayoutDashboard,
+                    active: currentView === 'lister-dashboard',
+                    badge: 0,
+                    onClick: () => navigateTo('lister-dashboard'),
                   },
                   {
+                    key: 'listings',
                     label: 'My Listings',
-                    view: 'my-listings',
                     Icon: Building2,
+                    active: currentView === 'my-listings' || currentView === 'add-property',
+                    badge: 0,
+                    onClick: () => navigateTo('my-listings'),
                   },
                   {
-                    label: 'Add Listing',
-                    view: 'add-property',
-                    Icon: PlusCircle,
+                    key: 'activity',
+                    label: 'Activity',
+                    Icon: CalendarCheck,
+                    active: activityOpen,
+                    badge: listerActivityBadge,
+                    onClick: () => openActivity('lister-enquiries'),
                   },
                   {
-                    label: 'Messages',
-                    view: 'lister-enquiries',
-                    Icon: MessageSquare,
+                    key: 'updates',
+                    label: 'Updates',
+                    Icon: Bell,
+                    active: updatesOpen,
+                    badge: listerUpdatesBadge,
+                    onClick: () => openUpdates('lister-enquiries'),
                   },
-                ].map(({ label, view, Icon }) => (
-                  <div key={view} className="px-3 pb-2">
+                ].map(({ key, label, Icon, active, badge, onClick }) => (
+                  <div key={key} className="px-3 pb-2">
                     <button
                       type="button"
-                      onClick={() => navigateTo(view)}
+                      onClick={onClick}
                       aria-label={label}
                       title={!desktopExpanded ? label : undefined}
                       className={
@@ -306,7 +338,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
                         (desktopExpanded
                           ? "justify-start gap-3 px-3 "
                           : "justify-center ") +
-                        (currentView === view
+                        (active
                           ? "bg-[#F2E7D8]/80 text-[var(--rentike-bronze)] shadow-[3px_3px_8px_rgba(28,22,16,0.08),-3px_-3px_8px_rgba(255,255,255,0.75)] dark:bg-[#1B1B1B] dark:shadow-none"
                           : "text-neutral-500 hover:text-neutral-900 hover:bg-white/40 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-white/[0.05]")
                       }
@@ -318,9 +350,9 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
                           strokeWidth={1.8}
                         />
 
-                        {view === 'lister-enquiries' && listerBadgeCount > 0 && (
+                        {badge > 0 && (
                           <span className="absolute -top-2 -right-3 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">
-                            {listerBadgeCount}
+                            {badge}
                           </span>
                         )}
                       </span>
@@ -393,107 +425,88 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
                     )}
                   </button>
                 </div>
-                {/* Saved Properties */}
+                {/* Activity */}
                 <div className="px-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => navigateTo('saved')}
-                    aria-label="Saved Properties"
-                    className={
-                      "w-full h-11 flex items-center rounded-2xl transition-all duration-200 " +
-                      (desktopExpanded
-                        ? "justify-between px-3 "
-                        : "justify-center ") +
-                      (currentView === "saved"
-                        ? "bg-[#F2E7D8]/80 text-[var(--rentike-bronze)] shadow-[3px_3px_8px_rgba(28,22,16,0.08),-3px_-3px_8px_rgba(255,255,255,0.75)] dark:bg-[#1B1B1B] dark:shadow-none"
-                        : "text-neutral-500 hover:text-neutral-900 hover:bg-white/40 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-white/[0.05]")
-                    }
-                  >
-                    <div className={`flex items-center ${desktopExpanded ? 'gap-3' : ''}`}>
-                      <div className={`flex items-center ${desktopExpanded ? 'gap-3' : ''}`}>
-                        <span className="relative inline-flex items-center justify-center">
-                          <Heart
-                            className="w-5 h-5 shrink-0"
-                            strokeWidth={1.8}
-                          />
-
-                          {!desktopExpanded && unseenSavedCount > 0 && (
-                            <span className="absolute -top-2 -right-2 min-w-4 h-4 px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[9px] font-bold">
-                              {unseenSavedCount}
-                            </span>
-                          )}
-                        </span>
-
-                        {desktopExpanded && (
-                          <span className="text-sm font-medium text-neutral-900 dark:text-white">
-                            Saved Properties
-                          </span>
-                        )}
-                      </div>
-
-                      {desktopExpanded && unseenSavedCount > 0 && (
-                        <span className="min-w-5 h-5 px-1.5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold">
-                          {unseenSavedCount}
-                        </span>
-                      )}
-
-
-                    </div>
-
-
-                  </button>
-                </div>
-
-
-                {/* Close NEW DESKTOP SIDEBAR */}
-                {/* Messages */}
-                <div className="px-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTargetEnquiryId(null);
-                      setMessageTab('inbox');
-                      navigateTo('seeker-enquiries');
-                    }}
-                    aria-label="Messages"
+                    onClick={() => openActivity('seeker-enquiries')}
+                    aria-label="Activity"
+                    title={!desktopExpanded ? 'Activity' : undefined}
                     className={
                       "relative w-full h-11 flex items-center rounded-2xl transition-all duration-200 " +
                       (desktopExpanded
                         ? "justify-between px-3 "
                         : "justify-center ") +
-                      (currentView === "seeker-enquiries"
+                      (activityOpen
                         ? "bg-[#F2E7D8]/80 text-[var(--rentike-bronze)] shadow-[3px_3px_8px_rgba(28,22,16,0.08),-3px_-3px_8px_rgba(255,255,255,0.75)] dark:bg-[#1B1B1B] dark:shadow-none"
                         : "text-neutral-500 hover:text-neutral-900 hover:bg-white/40 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-white/[0.05]")
                     }
                   >
                     <div className={`flex items-center ${desktopExpanded ? "gap-3" : ""}`}>
                       <span className="relative inline-flex items-center justify-center">
-                        <MessageSquare className="w-5 h-5 shrink-0" strokeWidth={1.8} />
+                        <CalendarCheck className="w-5 h-5 shrink-0" strokeWidth={1.8} />
 
-                        {!desktopExpanded && seekerBadgeCount > 0 && (
+                        {!desktopExpanded && seekerActivityBadge > 0 && (
                           <span className="absolute -top-2 -right-2 min-w-4 h-4 px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[9px] font-bold">
-                            {seekerBadgeCount}
+                            {seekerActivityBadge}
                           </span>
                         )}
                       </span>
 
                       {desktopExpanded && (
                         <span className="text-sm font-medium text-neutral-900 dark:text-white">
-                          Messages
+                          Activity
                         </span>
                       )}
                     </div>
 
-                    {desktopExpanded && (
-                      <div className="flex items-center gap-2 mr-6">
-                        {seekerBadgeCount > 0 && (
-                          <span className="min-w-5 h-5 px-1.5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold">
-                            {seekerBadgeCount}
+                    {desktopExpanded && seekerActivityBadge > 0 && (
+                      <span className="min-w-5 h-5 px-1.5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold">
+                        {seekerActivityBadge}
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                {/* Updates */}
+                <div className="px-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => openUpdates('seeker-enquiries')}
+                    aria-label="Updates"
+                    title={!desktopExpanded ? 'Updates' : undefined}
+                    className={
+                      "relative w-full h-11 flex items-center rounded-2xl transition-all duration-200 " +
+                      (desktopExpanded
+                        ? "justify-between px-3 "
+                        : "justify-center ") +
+                      (updatesOpen
+                        ? "bg-[#F2E7D8]/80 text-[var(--rentike-bronze)] shadow-[3px_3px_8px_rgba(28,22,16,0.08),-3px_-3px_8px_rgba(255,255,255,0.75)] dark:bg-[#1B1B1B] dark:shadow-none"
+                        : "text-neutral-500 hover:text-neutral-900 hover:bg-white/40 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-white/[0.05]")
+                    }
+                  >
+                    <div className={`flex items-center ${desktopExpanded ? "gap-3" : ""}`}>
+                      <span className="relative inline-flex items-center justify-center">
+                        <Bell className="w-5 h-5 shrink-0" strokeWidth={1.8} />
+
+                        {!desktopExpanded && seekerUpdatesBadge > 0 && (
+                          <span className="absolute -top-2 -right-2 min-w-4 h-4 px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[9px] font-bold">
+                            {seekerUpdatesBadge}
                           </span>
                         )}
+                      </span>
 
+                      {desktopExpanded && (
+                        <span className="text-sm font-medium text-neutral-900 dark:text-white">
+                          Updates
+                        </span>
+                      )}
+                    </div>
 
-                      </div>
+                    {desktopExpanded && seekerUpdatesBadge > 0 && (
+                      <span className="min-w-5 h-5 px-1.5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold">
+                        {seekerUpdatesBadge}
+                      </span>
                     )}
                   </button>
                 </div>
@@ -514,7 +527,7 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
                   (desktopExpanded
                     ? "justify-start gap-3 px-3 "
                     : "justify-center ") +
-                  (currentView === "profile"
+                  (currentView === "profile" || currentView === "saved"
                     ? "bg-[#F2E7D8]/80 text-[var(--rentike-bronze)] shadow-[3px_3px_8px_rgba(28,22,16,0.08),-3px_-3px_8px_rgba(255,255,255,0.75)] dark:bg-[#1B1B1B] dark:shadow-none"
                     : "text-neutral-500 hover:text-neutral-900 hover:bg-white/40 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-white/[0.05]")
                 }
@@ -852,26 +865,44 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
                     )}
                   </button>
 
-                  {/* Enquiries */}
+                  {/* Activity: requests and chats */}
                   <button
                     type="button"
                     id="sidebar-nav-enquiries"
-                    onClick={() => {
-                      setTargetEnquiryId(null);
-                      navigateTo('lister-enquiries');
-                    }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer ${currentView === 'lister-enquiries'
+                    onClick={() => openActivity('lister-enquiries')}
+                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer ${activityOpen
                       ? 'bg-[#F0F0F0] dark:bg-[#181818] text-[#111111] dark:text-[#FFFFFF] font-extrabold shadow-2xs'
                       : 'text-[#555555] dark:text-[#A3A3A3] hover:bg-neutral-100 dark:hover:bg-[#161616] hover:text-[#111111] dark:hover:text-white font-medium'
                       }`}
                   >
                     <div className="flex items-center gap-3">
-                      <Mail className="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
-                      <span>Enquiries</span>
+                      <CalendarCheck className="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
+                      <span>Activity</span>
                     </div>
-                    {listerEnquiries.length > 0 && (
-                      <span className="text-[10px] font-bold bg-neutral-900 text-white dark:bg-neutral-100 dark:text-black px-2 py-0.5 rounded-full">
-                        {listerEnquiries.length}
+                    {listerActivityBadge > 0 && (
+                      <span className="text-[10px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-full">
+                        {listerActivityBadge}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Updates: saves, ratings, System */}
+                  <button
+                    type="button"
+                    id="sidebar-nav-updates"
+                    onClick={() => openUpdates('lister-enquiries')}
+                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer ${updatesOpen
+                      ? 'bg-[#F0F0F0] dark:bg-[#181818] text-[#111111] dark:text-[#FFFFFF] font-extrabold shadow-2xs'
+                      : 'text-[#555555] dark:text-[#A3A3A3] hover:bg-neutral-100 dark:hover:bg-[#161616] hover:text-[#111111] dark:hover:text-white font-medium'
+                      }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Bell className="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
+                      <span>Updates</span>
+                    </div>
+                    {listerUpdatesBadge > 0 && (
+                      <span className="text-[10px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-full">
+                        {listerUpdatesBadge}
                       </span>
                     )}
                   </button>
@@ -940,26 +971,44 @@ export const SidebarDrawer: React.FC<SidebarDrawerProps> = ({ isOpen, onClose })
                     )}
                   </button>
 
-                  {/* Enquiries */}
+                  {/* Activity: requests and chats */}
                   <button
                     type="button"
                     id="sidebar-nav-enquiries"
-                    onClick={() => {
-                      setTargetEnquiryId(null);
-                      navigateTo('seeker-enquiries');
-                    }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer ${currentView === 'seeker-enquiries' || currentView === 'my-enquiries'
+                    onClick={() => openActivity('seeker-enquiries')}
+                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer ${activityOpen
                       ? 'bg-[#F0F0F0] dark:bg-[#181818] text-[#111111] dark:text-[#FFFFFF] font-extrabold shadow-2xs'
                       : 'text-[#555555] dark:text-[#A3A3A3] hover:bg-neutral-100 dark:hover:bg-[#161616] hover:text-[#111111] dark:hover:text-white font-medium'
                       }`}
                   >
                     <div className="flex items-center gap-3">
-                      <Mail className="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
-                      <span>Enquiries</span>
+                      <CalendarCheck className="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
+                      <span>Activity</span>
                     </div>
-                    {seekerEnquiries.length > 0 && (
-                      <span className="text-[10px] font-bold bg-neutral-900 text-white dark:bg-neutral-100 dark:text-black px-2 py-0.5 rounded-full">
-                        {seekerEnquiries.length}
+                    {seekerActivityBadge > 0 && (
+                      <span className="text-[10px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-full">
+                        {seekerActivityBadge}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Updates: saves, ratings, System */}
+                  <button
+                    type="button"
+                    id="sidebar-nav-updates"
+                    onClick={() => openUpdates('seeker-enquiries')}
+                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-colors cursor-pointer ${updatesOpen
+                      ? 'bg-[#F0F0F0] dark:bg-[#181818] text-[#111111] dark:text-[#FFFFFF] font-extrabold shadow-2xs'
+                      : 'text-[#555555] dark:text-[#A3A3A3] hover:bg-neutral-100 dark:hover:bg-[#161616] hover:text-[#111111] dark:hover:text-white font-medium'
+                      }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Bell className="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
+                      <span>Updates</span>
+                    </div>
+                    {seekerUpdatesBadge > 0 && (
+                      <span className="text-[10px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-full">
+                        {seekerUpdatesBadge}
                       </span>
                     )}
                   </button>

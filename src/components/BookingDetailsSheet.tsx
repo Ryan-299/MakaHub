@@ -104,15 +104,20 @@ export const BookingDetailsSheet: React.FC<BookingDetailsSheetProps> = ({ reques
             }
             : null;
 
+    // Both buttons download the file straight to Downloads (no share menu).
     const saveConfirmation = async (kind: 'photo' | 'pdf') => {
         if (!confirmation || saving) return;
         setSaving(kind);
         setError(null);
         setSaved(null);
         try {
-            const result = kind === 'photo' ? await saveConfirmationImage(confirmation) : await saveConfirmationPdf(confirmation);
-            if (result === 'downloaded') setSaved(kind === 'photo' ? 'Photo saved to your downloads.' : 'PDF saved to your downloads.');
-            if (result === 'shared') setSaved('Done.');
+            if (kind === 'photo') {
+                await saveConfirmationImage(confirmation);
+                setSaved('Photo saved to Downloads.');
+            } else {
+                await saveConfirmationPdf(confirmation);
+                setSaved('PDF saved to Downloads.');
+            }
         } catch (err) {
             console.error('Rentike: saving the booking confirmation failed:', err);
             setError('Could not create the file. Please try again.');
@@ -259,11 +264,11 @@ export const BookingDetailsSheet: React.FC<BookingDetailsSheetProps> = ({ reques
                                 </button>
                             </div>
                         ) : isHost && details.status === 'accepted' && details.checkInOpensOn ? (
-                            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                            <p className="text-xs text-center text-neutral-500 dark:text-neutral-400">
                                 You can check the guest in from {formatDateLong(details.checkInOpensOn)}.
                             </p>
                         ) : !isHost && details.status === 'accepted' ? (
-                            <p className="text-xs text-neutral-600 dark:text-neutral-300">
+                            <p className="text-xs text-center text-neutral-600 dark:text-neutral-300">
                                 Show this reference to the host when you check in.
                             </p>
                         ) : null}
@@ -275,28 +280,28 @@ export const BookingDetailsSheet: React.FC<BookingDetailsSheetProps> = ({ reques
                                         type="button"
                                         disabled={saving !== null}
                                         onClick={() => void saveConfirmation('photo')}
-                                        className="h-11 rounded-xl bg-[#1E3A8A] hover:bg-[#1E40AF] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                        className="h-11 rounded-xl bg-[#1E3A8A] hover:bg-[#1E40AF] text-white text-sm font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
                                     >
                                         <ImageIcon className="w-4 h-4" />
-                                        {saving === 'photo' ? 'Preparing…' : 'Save as photo'}
+                                        {saving === 'photo' ? 'Preparing…' : 'Save photo'}
                                     </button>
                                     <button
                                         type="button"
                                         disabled={saving !== null}
                                         onClick={() => void saveConfirmation('pdf')}
-                                        className="h-11 rounded-xl border border-[#E2D3C2] dark:border-neutral-700 bg-white dark:bg-[#111111] text-sm font-semibold text-neutral-800 dark:text-neutral-200 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                        className="h-11 rounded-xl border border-[#E2D3C2] dark:border-neutral-700 bg-white dark:bg-[#111111] text-sm font-semibold text-neutral-800 dark:text-neutral-200 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
                                     >
                                         <FileText className="w-4 h-4" />
-                                        {saving === 'pdf' ? 'Preparing…' : 'Save as PDF'}
+                                        {saving === 'pdf' ? 'Preparing…' : 'Save PDF'}
                                     </button>
                                 </div>
-                                <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                                    {saved ?? 'Show it at check-in. It is not a payment receipt.'}
+                                <p className="text-[11px] text-center text-neutral-500 dark:text-neutral-400">
+                                    {saved ?? 'Show it at check-in. Not a payment receipt.'}
                                 </p>
                             </div>
                         )}
 
-                        {error && <p className="text-xs font-medium text-red-600 dark:text-red-400">{error}</p>}
+                        {error && <p className="text-xs text-center font-medium text-red-600 dark:text-red-400">{error}</p>}
 
                         <div className="flex gap-2">
                             {onOpenChat && details.enquiryId && (

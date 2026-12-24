@@ -389,41 +389,24 @@ export const drawConfirmationPdf = async (data: ConfirmationData): Promise<Blob>
     return new Blob([bytes], { type: 'application/pdf' });
 };
 
-/**
- * Phones: opens the share menu (WhatsApp, Save to gallery or Files…).
- * Computers, or if sharing isn't possible: downloads the file.
- */
-const shareOrDownload = async (
-    blob: Blob,
-    fileName: string,
-    title: string
-): Promise<'shared' | 'downloaded' | 'cancelled'> => {
-    const file = new File([blob], fileName, { type: blob.type });
-    const isPhone = window.matchMedia?.('(pointer: coarse)').matches === true;
-
-    if (isPhone && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-        try {
-            await navigator.share({ files: [file], title });
-            return 'shared';
-        } catch (error) {
-            if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
-            // Sharing not allowed here: fall back to a download.
-        }
-    }
-
+/** Saves the file straight to the Downloads folder (phone or computer). */
+const downloadFile = (blob: Blob, fileName: string) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = fileName;
+    link.style.display = 'none';
     document.body.appendChild(link);
     link.click();
     link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-    return 'downloaded';
+    // Kept for a minute so a slow phone has time to start the download.
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 
+const fileName = (data: ConfirmationData, extension: 'png' | 'pdf') => `Rentike-booking-${data.bookingRef}.${extension}`;
+
 export const saveConfirmationPdf = async (data: ConfirmationData) =>
-    shareOrDownload(await drawConfirmationPdf(data), `Rentike-booking-${data.bookingRef}.pdf`, `Rentike booking ${data.bookingRef}`);
+    downloadFile(await drawConfirmationPdf(data), fileName(data, 'pdf'));
 
 export const saveConfirmationImage = async (data: ConfirmationData) =>
-    shareOrDownload(await drawConfirmationImage(data), `Rentike-booking-${data.bookingRef}.png`, `Rentike booking ${data.bookingRef}`);
+    downloadFile(await drawConfirmationImage(data), fileName(data, 'png'));

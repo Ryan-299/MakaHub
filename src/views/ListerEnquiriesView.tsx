@@ -28,8 +28,9 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ListerEnquiry } from '../types';
-import { RequestCards } from '../components/RequestCard';
-import { renderRichText, plainText } from '../utils/richText';
+import { ChatTopPanel } from '../components/ChatTopPanel';
+import { ActivityList } from '../components/ActivityList';
+import { renderRichText } from '../utils/richText';
 
 export const ListerEnquiriesView: React.FC = () => {
   const {
@@ -304,7 +305,7 @@ export const ListerEnquiriesView: React.FC = () => {
 
             <div className="flex w-full items-center justify-between gap-3">
               <h1 className="text-2xl font-bold text-neutral-950 dark:text-white">
-                Messages
+                {messageTab === 'inbox' ? 'Activity' : 'Updates'}
               </h1>
 
               <button
@@ -334,10 +335,11 @@ export const ListerEnquiriesView: React.FC = () => {
 
 
 
-        <div className={`${activeEnquiry && messageTab === 'inbox' ? 'hidden' : 'grid'} grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#F1EBE3] dark:bg-[#151515] border border-[#E2D3C2] dark:border-[#303030]`}>
+        {/* Activity (chats and requests) has no switch. Updates has Updates · System. */}
+        <div className={`${messageTab === 'inbox' ? 'hidden' : 'grid'} grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#F1EBE3] dark:bg-[#151515] border border-[#E2D3C2] dark:border-[#303030]`}>
 
 
-          {(['inbox', 'activity', 'system'] as const).map((tab) => (
+          {(['activity', 'system'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -349,14 +351,7 @@ export const ListerEnquiriesView: React.FC = () => {
             >
 
               <span className="inline-flex items-center justify-center gap-1.5">
-                {tab === 'inbox' ? 'Enquiries' : tab === 'activity' ? 'Activity' : 'System'}
-
-                {tab === 'inbox' &&
-                  listerEnquiries.filter((enq) => !enq.readByLister).length > 0 && (
-                    <span className="min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[9px] font-bold inline-flex items-center justify-center">
-                      {listerEnquiries.filter((enq) => !enq.readByLister).length}
-                    </span>
-                  )}
+                {tab === 'activity' ? 'Updates' : 'System'}
 
                 {tab === 'activity' &&
                   activityNotifications.filter((notification) => !notification.read).length > 0 && (
@@ -402,7 +397,7 @@ export const ListerEnquiriesView: React.FC = () => {
 
             <div className="flex items-center justify-between px-1 py-2">
               <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 dark:text-[#7D7D7D]">
-                Property Activity
+                Saves, ratings and comments
               </span>
 
               <button
@@ -737,9 +732,9 @@ export const ListerEnquiriesView: React.FC = () => {
               <MessageSquare className="w-8 h-8" />
             </div>
             <div className="space-y-2">
-              <h3 className="text-2xl font-editorial font-semibold text-neutral-900 dark:text-[#F5F5F5]">No tenant enquiries yet</h3>
+              <h3 className="text-2xl font-editorial font-semibold text-neutral-900 dark:text-[#F5F5F5]">Nothing here yet</h3>
               <p className="text-xs sm:text-sm font-sans text-neutral-500 dark:text-[#A3A3A3] leading-relaxed">
-                When seekers view your properties and click "Contact Lister", their private messages and contact numbers will appear here for you to reply.
+                Viewing and booking requests for your listings will show here, with the chat for each one.
               </p>
             </div>
             <button
@@ -768,112 +763,24 @@ export const ListerEnquiriesView: React.FC = () => {
                 />
               </div>
 
-              <div className="flex items-center justify-between px-1 pt-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-neutral-400 dark:text-[#7D7D7D]">
-                  Received Leads ({filteredEnquiries.length})
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => {
+              <div className="max-h-[calc(100vh-16rem)] overflow-y-auto no-scrollbar pr-0.5">
+                <ActivityList
+                  viewer="lister"
+                  enquiries={sortedEnquiries}
+                  properties={properties}
+                  currentUserId={currentUser?.id}
+                  selectedId={activeEnquiry?.id ?? null}
+                  onOpen={(enquiryId) => {
+                    setSelectedEnquiryId(enquiryId);
+                    setTargetEnquiryId(null);
+                  }}
+                  onMarkAllRead={() => {
                     listerEnquiries
                       .filter((enq) => !enq.readByLister)
                       .forEach((enq) => markEnquiryAsRead(enq.id));
                   }}
-                  disabled={!listerEnquiries.some((enq) => !enq.readByLister)}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#A77745] dark:text-[#CCA177] hover:underline disabled:opacity-40 disabled:cursor-default disabled:no-underline"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Mark all read
-                </button>
-
-              </div>
-
-              <div className="space-y-2.5 max-h-[calc(100vh-16rem)] overflow-y-auto no-scrollbar pr-0.5">
-                {sortedEnquiries.map((enq) => {
-                  const isSelected = enq.id === activeEnquiry?.id;
-
-
-                  const isUnread = !enq.readByLister;
-
-                  const prop = properties.find((p) => p.id === enq.propertyId);
-                  const lastMsg =
-                    enq.messages && enq.messages.length > 0
-                      ? enq.messages[enq.messages.length - 1]
-                      : null;
-                  const isReplied = enq.status === 'Replied' || (enq.messages && enq.messages.some((m) => m.senderRole === 'lister'));
-
-                  return (
-
-                    <div
-                      key={enq.id}
-                      id={`lister-enquiry-card-${enq.id}`}
-                      onClick={() => {
-                        setSelectedEnquiryId(enq.id);
-                        setTargetEnquiryId(null);
-                      }}
-
-                      className={`flex items-center gap-3 px-2 py-4 border-b border-neutral-200/70 dark:border-[#292929] cursor-pointer transition-colors ${isSelected
-                        ? 'bg-[#F5EFE7] dark:bg-[#1B1B1B]'
-                        : isUnread
-                          ? 'bg-[#F8F1E8] dark:bg-[#252019]'
-                          : 'hover:bg-[#F8F5EF] dark:hover:bg-[#181818]'
-                        }`}
-
-                    >
-
-                      {enq.seekerAvatar ? (
-                        <img
-                          src={enq.seekerAvatar}
-                          alt={enq.seekerName}
-                          className="w-11 h-11 shrink-0 rounded-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-11 h-11 shrink-0 rounded-full bg-[#EEE4D7] dark:bg-[#24201B] flex items-center justify-center text-sm font-semibold text-[#8B6B43] dark:text-[#C49A6C]">
-                          {enq.seekerName.charAt(0)}
-                        </div>
-                      )}
-
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-
-                          <div className="flex min-w-0 items-center gap-2">
-                            <h4 className={`truncate text-sm ${isUnread
-                              ? 'font-bold text-neutral-950 dark:text-white'
-                              : 'font-medium text-neutral-600 dark:text-neutral-400'
-                              }`}>
-                              {enq.seekerName}
-                            </h4>
-
-                            {isUnread && (
-                              <span
-                                className="h-2 w-2 shrink-0 rounded-full bg-[#C49A6C]"
-                                aria-label="Unread enquiry"
-                              />
-                            )}
-                          </div>
-
-
-                          <span className="shrink-0 text-[10px] text-neutral-400">
-                            {formatRelativeTime(lastMsg?.createdAt || enq.date)}
-                          </span>
-                        </div>
-
-                        <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
-                          {enq.propertyName}
-                        </p>
-
-                        <p className="mt-1 truncate text-xs text-neutral-600 dark:text-neutral-300">
-                          {lastMsg
-                            ? `${lastMsg.senderRole === 'lister' ? 'You: ' : ''}${plainText(lastMsg.message)}`
-                            : plainText(enq.message)}
-                        </p>
-
-                      </div>
-                    </div>
-                  );
-                })}
+                  canMarkAllRead={listerEnquiries.some((enq) => !enq.readByLister)}
+                />
               </div>
             </div>
 
@@ -938,53 +845,58 @@ export const ListerEnquiriesView: React.FC = () => {
                   </div>
 
 
-                  {/* Property Reference Bar */}
-                  {relatedProperty && (
-
-                    <div className="flex w-full min-w-0 items-center justify-between gap-3 rounded-2xl border border-[#E7DED2] bg-white px-3 py-3 shadow-sm transition-colors dark:border-[#33302C] dark:bg-[#1B1B1B] sm:px-4">
-
-                      <div className="flex items-center gap-3 overflow-hidden">
-                        {relatedProperty.images?.[0] && (
-                          <img
-                            src={relatedProperty.images[0]}
-                            alt={relatedProperty.name}
-                            className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-xl object-cover border border-[#E7DED2] dark:border-[#33302C]"
-                          />
-                        )}
-                        <div className="overflow-hidden">
-                          <span className="text-xs font-bold text-neutral-950 dark:text-[#F5F5F5] block truncate">
-                            {relatedProperty.name}
-                          </span>
-                          <span className="text-[11px] text-neutral-500 dark:text-[#A3A3A3] block truncate">
-                            {relatedProperty.type === 'BnB' && relatedProperty.bnb
-                              ? `BnB • KSh ${relatedProperty.bnb.pricePerNight.toLocaleString()} / night • ${relatedProperty.bnb.accepting ? 'Accepting bookings' : 'Paused'}`
-                              : `${relatedProperty.type} • KSh ${relatedProperty.monthlyRent.toLocaleString()} / mo • ${relatedProperty.vacancies} vacancies`}
-                          </span>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedPropertyId(relatedProperty.id);
-                          setCurrentView('property-detail');
-                        }}
-                        className="px-3 py-1.5 bg-white dark:bg-[#111111] border border-neutral-200 dark:border-[#303030] hover:border-black dark:hover:border-white text-neutral-900 dark:text-[#F5F5F5] text-xs font-bold rounded-xl transition-all flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>View</span>
-                      </button>
-                    </div>
-                  )}
-
-
                 </div>
 
-                {/* Viewing / booking request cards (live; buttons for the lister) */}
-                <RequestCards
+                {/* Listing + viewing / booking cards, folded into one bar until tapped */}
+                <ChatTopPanel
                   enquiryId={activeEnquiry.id}
                   viewer="lister"
                   onUpdateVacancies={() => setCurrentView('my-listings')}
+                  thumbUrl={relatedProperty?.images?.[0]}
+                  title={relatedProperty?.name ?? activeEnquiry.propertyName}
+                  subtitle={
+                    relatedProperty
+                      ? relatedProperty.type === 'BnB' && relatedProperty.bnb
+                        ? `KSh ${relatedProperty.bnb.pricePerNight.toLocaleString()} / night`
+                        : `KSh ${relatedProperty.monthlyRent.toLocaleString()} / mo`
+                      : undefined
+                  }
+                  listing={
+                    relatedProperty ? (
+                      <div className="flex w-full min-w-0 items-center justify-between gap-3 rounded-2xl border border-[#E7DED2] bg-white px-3 py-3 shadow-sm transition-colors dark:border-[#33302C] dark:bg-[#1B1B1B] sm:px-4">
+                        <div className="flex items-center gap-3 overflow-hidden">
+                          {relatedProperty.images?.[0] && (
+                            <img
+                              src={relatedProperty.images[0]}
+                              alt={relatedProperty.name}
+                              className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 rounded-xl object-cover border border-[#E7DED2] dark:border-[#33302C]"
+                            />
+                          )}
+                          <div className="overflow-hidden">
+                            <span className="text-xs font-bold text-neutral-950 dark:text-[#F5F5F5] block truncate">
+                              {relatedProperty.name}
+                            </span>
+                            <span className="text-[11px] text-neutral-500 dark:text-[#A3A3A3] block truncate">
+                              {relatedProperty.type === 'BnB' && relatedProperty.bnb
+                                ? `BnB • KSh ${relatedProperty.bnb.pricePerNight.toLocaleString()} / night • ${relatedProperty.bnb.accepting ? 'Accepting bookings' : 'Paused'}`
+                                : `${relatedProperty.type} • KSh ${relatedProperty.monthlyRent.toLocaleString()} / mo • ${relatedProperty.vacancies} vacancies`}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedPropertyId(relatedProperty.id);
+                            setCurrentView('property-detail');
+                          }}
+                          className="px-3 py-1.5 bg-white dark:bg-[#111111] border border-neutral-200 dark:border-[#303030] hover:border-black dark:hover:border-white text-neutral-900 dark:text-[#F5F5F5] text-xs font-bold rounded-xl transition-all flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>View</span>
+                        </button>
+                      </div>
+                    ) : null
+                  }
                 />
 
                 {/* Conversation Stream Container */}

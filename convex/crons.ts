@@ -26,4 +26,20 @@ crons.daily(
     internal.requests.notifyAvailable
 );
 
+// Ask guests checking out today (and yesterday's viewers) for a review.
+// 05:10 UTC = 8:10 in Kenya.
+crons.daily(
+    "ask for reviews",
+    { hourUTC: 5, minuteUTC: 10 },
+    internal.requests.sendReviewPrompts
+);
+
+// Remind hosts to check in guests who were due today.
+// 15:00 UTC = 18:00 in Kenya.
+crons.daily(
+    "remind hosts to check guests in",
+    { hourUTC: 15, minuteUTC: 0 },
+    internal.requests.remindCheckIns
+);
+
 export default crons;

@@ -30,6 +30,7 @@ import {
   Briefcase,
   Users,
   BedDouble,
+  Heart,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SUBSCRIPTION_PLANS, DEFAULT_MARY_SUBSCRIPTION } from '../data/subscriptionPlans';
@@ -42,6 +43,7 @@ import { api } from '../../convex/_generated/api';
 import { CancelSubscriptionModal } from '../components/CancelSubscriptionModal';
 import { useUser, useSession } from '@clerk/react';
 import { HelpAndLegalModals, HelpLegalModalType } from '../components/HelpAndLegalModals';
+import { useUnseenSavedCount } from '../utils/savedBadge';
 export const UserProfileView: React.FC = () => {
   const { user: clerkUser } = useUser();
   const { session } = useSession();
@@ -59,8 +61,12 @@ export const UserProfileView: React.FC = () => {
     toggleTheme,
     previousView,
     properties = [],
-    listerListings = []
+    listerListings = [],
+    savedProperties = [],
+    currentView
   } = useApp();
+  // Saved homes moved here from the bottom bar (like Instagram and TikTok).
+  const unseenSavedCount = useUnseenSavedCount(savedProperties, currentView);
   const isDark = resolvedTheme === 'dark';
   const handleDeleteAccount = () => {
     setDeleteModalOpen(true);
@@ -583,6 +589,43 @@ export const UserProfileView: React.FC = () => {
 
 
             </div>
+            {/* Saved homes */}
+            {!isListerMode && (
+              <button
+                type="button"
+                data-tour="profile-saved"
+                onClick={() => {
+                  setCurrentView('saved');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="w-full bg-[#F7F3EC] dark:bg-[#151515] p-4 rounded-2xl border border-[#E7DED2] dark:border-neutral-800 shadow-[8px_8px_18px_rgba(28,22,16,0.12),-8px_-8px_18px_rgba(255,255,255,0.95)] dark:shadow-[8px_8px_18px_rgba(0,0,0,0.50),-5px_-5px_12px_rgba(255,255,255,0.035)] flex items-center justify-between gap-4 text-left transition-all"
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="relative w-11 h-11 shrink-0 rounded-2xl bg-[#FBE3E3] dark:bg-[#2A1A1A] text-[#E0445A] flex items-center justify-center">
+                    <Heart className="w-5 h-5" />
+                    {unseenSavedCount > 0 && (
+                      <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
+                        {unseenSavedCount}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-neutral-950 dark:text-white">
+                      Saved
+                    </h3>
+                    <p className="mt-0.5 text-xs text-neutral-500 dark:text-[#8A8A8A]">
+                      {savedProperties.length === 0
+                        ? 'Tap the heart on a listing to save it here.'
+                        : `${savedProperties.length} saved ${savedProperties.length === 1 ? 'place' : 'places'}`}
+                    </p>
+                  </div>
+                </div>
+
+                <ChevronRight className="w-4 h-4 shrink-0 text-[var(--rentike-bronze)]" />
+              </button>
+            )}
+
             {/* Lister My Profile Card */}
             {isListerMode && (
               <div className="bg-[#F7F3EC] dark:bg-[#151515] p-4 rounded-2xl border border-[#E7DED2] dark:border-neutral-800 shadow-[6px_8px_18px_rgba(0,0,0,0.08)] mb-6">

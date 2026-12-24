@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { BellRing, CalendarDays, Check, Clock, Download, Home, X } from 'lucide-react';
+import { BellRing, CalendarDays, Check, Clock, Download, Home, Star, X } from 'lucide-react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { DatePicker } from './DatePicker';
 import { BookingDetailsSheet } from './BookingDetailsSheet';
+import { useApp } from '../context/AppContext';
+import { saveReviewIntent } from '../utils/reviewIntent';
 import {
     VIEWING_SLOTS,
     MAX_VIEWING_DAYS_AHEAD,
@@ -35,9 +37,11 @@ type RequestCardsProps = {
     onUpdateVacancies?: () => void;
     /** Guest: "Choose new dates" after the host said the dates are booked. */
     onChooseDates?: (choice: { propertyId: string; roomTypeId?: string; from?: string }) => void;
+    /** Shown at the right of the "earlier requests" line (the chat's Hide button). */
+    footer?: React.ReactNode;
 };
 
-export const RequestCards: React.FC<RequestCardsProps> = ({ enquiryId, viewer, onUpdateVacancies, onChooseDates }) => {
+export const RequestCards: React.FC<RequestCardsProps> = ({ enquiryId, viewer, onUpdateVacancies, onChooseDates, footer }) => {
     const requests = useQuery(api.requests.forEnquiry, {
         enquiryId: enquiryId as Id<'enquiries'>,
     });
@@ -49,14 +53,21 @@ export const RequestCards: React.FC<RequestCardsProps> = ({ enquiryId, viewer, o
     return (
         <div className="space-y-2">
             <RequestCard request={latest} viewer={viewer} onUpdateVacancies={onUpdateVacancies} onChooseDates={onChooseDates} />
-            {older.length > 0 && (
-                <button
-                    type="button"
-                    onClick={() => setShowOlder((open) => !open)}
-                    className="text-[11px] font-semibold text-[var(--rentike-bronze)] hover:underline cursor-pointer"
-                >
-                    {showOlder ? 'Hide earlier requests' : `Show ${older.length} earlier ${older.length === 1 ? 'request' : 'requests'}`}
-                </button>
+            {(older.length > 0 || footer) && (
+                <div className="flex items-center justify-between gap-2">
+                    {older.length > 0 ? (
+                        <button
+                            type="button"
+                            onClick={() => setShowOlder((open) => !open)}
+                            className="text-[11px] font-semibold text-[var(--rentike-bronze)] hover:underline cursor-pointer"
+                        >
+                            {showOlder ? 'Hide earlier requests' : `Show ${older.length} earlier ${older.length === 1 ? 'request' : 'requests'}`}
+                        </button>
+                    ) : (
+                        <span />
+                    )}
+                    {footer}
+                </div>
             )}
             {showOlder &&
                 older.map((request) => (
@@ -83,6 +94,12 @@ const pill = (request: RequestDoc, viewer: Viewer): { text: string; className: s
                 className: 'bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300',
             };
         case 'accepted':
+            if (request.kind === 'booking' && request.checkOut && request.checkOut <= kenyaTodayString()) {
+                return {
+                    text: 'Stay ended',
+                    className: 'bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300',
+                };
+            }
             return {
                 text: 'Confirmed',
                 className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
@@ -96,6 +113,37 @@ const pill = (request: RequestDoc, viewer: Viewer): { text: string; className: s
         default:
             return { text: 'Cancelled', className: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300' };
     }
+};
+
+// ---- Reviews: 7 days after check-out (stays) or after the viewing -----------
+
+const HOUR_MS = 60 * 60 * 1000;
+const KENYA_OFFSET_MS = 3 * HOUR_MS;
+const SLOT_END_HOUR: Record<ViewingSlot, number> = { morning: 12, afternoon: 16, evening: 19 };
+
+/** Midnight in Kenya at the start of this "YYYY-MM-DD" day. */
+const kenyaDayStart = (date: string): number => Date.parse(`${date}T00:00:00Z`) - KENYA_OFFSET_MS;
+
+/** Days left to review this stay or viewing, or null if reviews aren't open. */
+const reviewDaysLeft = (request: RequestDoc): number | null => {
+    if (request.status !== 'accepted') return null;
+    let opensAt: number;
+    let closesAt: number;
+    if (request.kind === 'booking') {
+        // Only guests the host checked in can review.
+        if (!request.checkedInAt || !request.checkOut) return null;
+        opensAt = kenyaDayStart(request.checkOut);
+        closesAt = kenyaDayStart(addDays(request.checkOut, 7));
+    } else {
+        if (!request.viewingDate) return null;
+        const slots = request.viewingSlots ?? [];
+        const slot = request.confirmedSlot ?? slots[slots.length - 1] ?? 'evening';
+        opensAt = kenyaDayStart(request.viewingDate) + SLOT_END_HOUR[slot] * HOUR_MS;
+        closesAt = kenyaDayStart(addDays(request.viewingDate, 7));
+    }
+    const now = Date.now();
+    if (Number.isNaN(opensAt) || now < opensAt || now >= closesAt) return null;
+    return Math.max(1, Math.ceil((closesAt - now) / (24 * HOUR_MS)));
 };
 
 const hoursLeft = (expiresAt: number): number =>
@@ -155,12 +203,14 @@ const RequestCard: React.FC<{
     const respond = useMutation(api.requests.respondToSuggestion);
     const cancel = useMutation(api.requests.cancel);
     const setNotify = useMutation(api.requests.setNotifyWhenAvailable);
+    const { setSelectedPropertyId, setCurrentView } = useApp();
 
     const [mode, setMode] = useState<Mode>('idle');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [askVacancies, setAskVacancies] = useState(false);
     const [showDetails, setShowDetails] = useState(false);
+    const [confirmCancel, setConfirmCancel] = useState(false);
 
     // Form fields
     const [pickedSlots, setPickedSlots] = useState<ViewingSlot[]>([]);
@@ -198,6 +248,16 @@ const RequestCard: React.FC<{
         return { min, max };
     })();
     const status = pill(request, viewer);
+
+    // Guest: "Leave a review" for 7 days after the stay or viewing.
+    const reviewDays = viewer === 'seeker' ? reviewDaysLeft(request) : null;
+    const reviewDue = reviewDays !== null && !request.reviewId;
+    const openReview = () => {
+        const propertyId = String(request.propertyId);
+        saveReviewIntent(propertyId);
+        setSelectedPropertyId(propertyId);
+        setCurrentView('property-detail');
+    };
     const offeredSlots = (request.viewingSlots ?? []) as ViewingSlot[];
     const suggestedSlots = (request.suggested?.viewingSlots ?? []) as ViewingSlot[];
 
@@ -353,13 +413,48 @@ const RequestCard: React.FC<{
                 </p>
             )}
 
+            {reviewDays !== null &&
+                (reviewDue ? (
+                    <div className="space-y-1">
+                        <button
+                            type="button"
+                            onClick={openReview}
+                            className={`${primaryButton} w-full flex items-center justify-center gap-2 text-white ${isViewing ? 'bg-[var(--rentike-bronze)]' : 'bg-[#2563EB]'}`}
+                        >
+                            <Star className="w-4 h-4" />
+                            Leave a review
+                        </button>
+                        <p className="flex items-center justify-center gap-1 text-[11px] font-semibold text-[#7A5212] dark:text-amber-300">
+                            <Clock className="w-3.5 h-3.5" />
+                            {reviewDays === 1 ? '1 day left' : `${reviewDays} days left`}
+                        </p>
+                    </div>
+                ) : (
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
+                            <Check className="w-3.5 h-3.5" />
+                            {isViewing ? 'You reviewed this place.' : 'You reviewed this stay.'}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={openReview}
+                            className="font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                        >
+                            Edit review
+                        </button>
+                    </div>
+                ))}
+
             {!isViewing && request.status === 'accepted' &&
                 (viewer === 'seeker' ? (
                     // The guest's booking confirmation: save as a picture or print it.
                     <button
                         type="button"
                         onClick={() => setShowDetails(true)}
-                        className={`${primaryButton} w-full flex items-center justify-center gap-2 bg-[#2563EB] text-white`}
+                        className={`${primaryButton} w-full flex items-center justify-center gap-2 ${reviewDue
+                            ? 'border border-[#E7DED2] dark:border-neutral-700 text-neutral-800 dark:text-neutral-200'
+                            : 'bg-[#2563EB] text-white'
+                            }`}
                     >
                         <Download className="w-4 h-4" />
                         Get booking confirmation
@@ -748,19 +843,45 @@ const RequestCard: React.FC<{
                 </div>
             )}
 
-            {viewer === 'seeker' && (request.status === 'pending' || request.status === 'suggested') && mode === 'idle' && (
-                <button
-                    type="button"
-                    disabled={!canAct}
-                    onClick={() => {
-                        if (window.confirm('Cancel this request?')) void run(() => cancel({ requestId: request._id }));
-                    }}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-500 hover:text-red-600 dark:text-neutral-400 cursor-pointer"
-                >
-                    <X className="w-3.5 h-3.5" />
-                    Cancel request
-                </button>
-            )}
+            {viewer === 'seeker' && (request.status === 'pending' || request.status === 'suggested') && mode === 'idle' &&
+                (confirmCancel ? (
+                    // Asked here in the card, not in a browser pop-up.
+                    <div className="rounded-xl bg-red-50 dark:bg-red-950/30 px-3 py-2.5 space-y-2">
+                        <p className="text-xs font-semibold text-red-800 dark:text-red-200">
+                            {isViewing ? 'Cancel this viewing request?' : 'Cancel this booking request?'}
+                        </p>
+                        <div className="flex gap-2">
+                            <button
+                                type="button"
+                                disabled={!canAct}
+                                onClick={() => {
+                                    setConfirmCancel(false);
+                                    void run(() => cancel({ requestId: request._id }));
+                                }}
+                                className="h-9 px-3 rounded-lg bg-red-600 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                            >
+                                Yes, cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setConfirmCancel(false)}
+                                className="h-9 px-3 rounded-lg border border-[#E2D3C2] dark:border-neutral-700 text-xs font-bold text-neutral-700 dark:text-neutral-300 cursor-pointer"
+                            >
+                                Keep it
+                            </button>
+                        </div>
+                    </div>
+                ) : (
+                    <button
+                        type="button"
+                        disabled={!canAct}
+                        onClick={() => setConfirmCancel(true)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-500 hover:text-red-600 dark:text-neutral-400 cursor-pointer"
+                    >
+                        <X className="w-3.5 h-3.5" />
+                        Cancel request
+                    </button>
+                ))}
 
             {busy && mode === 'idle' && (
                 <p className="flex items-center gap-1.5 text-[11px] text-neutral-500">

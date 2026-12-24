@@ -35,12 +35,20 @@ export const useHomeTour = (ready: boolean, isSignedIn: boolean): void => {
             },
         },
         {
+            el: firstVisible('[data-tour="nav-activity"]'),
+            popover: {
+                title: 'Activity',
+                description:
+                    'Your viewing and booking requests, and your chats with landlords and hosts.',
+            },
+        },
+        {
             el: firstVisible('[data-tour="nav-saved"]'),
             popover: {
-                title: 'Your saved places',
+                title: 'Saved is in Profile',
                 description: isSignedIn
-                    ? 'Tap the little heart on any listing card to save it. Everything you save shows up here.'
-                    : 'Tap the little heart on any listing card to save it. Everything you save shows up here (saving needs a free account).',
+                    ? 'Tap the little heart on any listing to save it. Your saved places live in Profile.'
+                    : 'Tap the little heart on any listing to save it. Your saved places live in Profile (saving needs a free account).',
             },
         },
     ]);

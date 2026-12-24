@@ -38,9 +38,17 @@ export const useListerDashboardTour = (ready: boolean, isBnbHost: boolean): void
         {
             el: firstVisible('[data-tour="nav-lister-messages"]'),
             popover: {
-                title: 'Messages',
+                title: 'Activity',
                 description:
-                    'Seekers’ messages and booking requests appear here.',
+                    'Viewing and booking requests, and your chats with seekers and guests. Accept, decline or check guests in here.',
+            },
+        },
+        {
+            el: firstVisible('[data-tour="nav-updates"]'),
+            popover: {
+                title: 'Updates',
+                description:
+                    'Saves, ratings and comments on your listings, plus approvals and notices from Rentike.',
             },
         },
     ]);

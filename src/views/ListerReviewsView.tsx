@@ -14,10 +14,20 @@ import {
   CornerDownRight,
   Edit2,
   Trash2,
-  ShieldAlert
+  ShieldAlert,
+  Lock
 } from 'lucide-react';
+import { useQuery } from 'convex/react';
+import { api } from '../../convex/_generated/api';
 import { useApp } from '../context/AppContext';
 import { PropertyReview } from '../types';
+import { StayBadge } from '../components/ReviewList';
+
+/** Reviews left after a real stay or viewing carry these extra fields. */
+type StayReview = PropertyReview & {
+  stayKind?: 'stayed' | 'viewed';
+  stayDate?: string;
+};
 
 const formatReviewDate = (dateString: string) => {
   const date = new Date(dateString);
@@ -63,6 +73,11 @@ export const ListerReviewsView: React.FC = () => {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [reportingReviewId, setReportingReviewId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState<string>('');
+
+  // Private notes guests left for you (only you receive these).
+  const privateNotes = useQuery(api.reviews.privateNotesForMe, {});
+  const noteFor = (reviewId: string) =>
+    privateNotes?.find((note) => note.reviewId === reviewId)?.note ?? '';
 
   // Auto-scroll and highlight target review when targetReviewId is set
   useEffect(() => {
@@ -183,7 +198,7 @@ export const ListerReviewsView: React.FC = () => {
   const avgRating =
     totalReviewsCount > 0
       ? (
-        listerReviews.reduce((sum, r) => sum + r.rating, 0) / totalReviewsCount
+        listerReviews.reduce((sum, r) => sum + (r.rating ?? 0), 0) / totalReviewsCount
       ).toFixed(1)
       : '0.0';
 
@@ -407,7 +422,8 @@ export const ListerReviewsView: React.FC = () => {
               </p>
             </div>
           ) : (
-            filteredReviews.map((rev) => {
+            (filteredReviews as StayReview[]).map((rev) => {
+              const privateNote = noteFor(rev.id);
               const prop = listerListings.find((p) => p.id === rev.propertyId);
               const isReplying = replyingReviewId === rev.id;
               const isEditing = editingReplyId === rev.id;
@@ -457,14 +473,14 @@ export const ListerReviewsView: React.FC = () => {
                           {[1, 2, 3, 4, 5].map((starIndex) => (
                             <Star
                               key={starIndex}
-                              className={`w-3.5 h-3.5 ${starIndex <= rev.rating
+                              className={`w-3.5 h-3.5 ${starIndex <= (rev.rating ?? 0)
                                 ? 'text-yellow-400 fill-yellow-400'
                                 : 'text-neutral-300 dark:text-[#444444]'
                                 }`}
                             />
                           ))}
                         </div>
-                        <span className="text-xs font-bold text-neutral-900 dark:text-[#F5F5F5] ml-0.5">{rev.rating}.0</span>
+                        <span className="text-xs font-bold text-neutral-900 dark:text-[#F5F5F5] ml-0.5">{rev.rating ?? 0}.0</span>
                       </div>
                       <span className="text-xs text-neutral-400 dark:text-[#7D7D7D]">•</span>
                       <span className="text-xs text-neutral-500 dark:text-[#8A8A8A] font-medium">{formatReviewDate(rev.date)}</span>
@@ -487,7 +503,11 @@ export const ListerReviewsView: React.FC = () => {
                       )}
                       <div>
                         <h4 className="text-xs font-bold text-neutral-950 dark:text-[#F5F5F5]">{rev.authorName}</h4>
-                        <span className="text-[11px] text-neutral-400 dark:text-[#7D7D7D]">Resident / Seeker</span>
+                        {rev.stayKind ? (
+                          <StayBadge kind={rev.stayKind} date={rev.stayDate} />
+                        ) : (
+                          <span className="text-[11px] text-neutral-400 dark:text-[#7D7D7D]">Resident / Seeker</span>
+                        )}
                       </div>
                     </div>
 
@@ -495,6 +515,15 @@ export const ListerReviewsView: React.FC = () => {
                       <p className="text-xs sm:text-sm text-neutral-700 dark:text-[#D4D4D4] leading-relaxed">
                         "{rev.comment}"
                       </p>
+                    )}
+
+                    {privateNote && (
+                      <div className="flex items-start gap-2 rounded-xl bg-[#F4ECE0] dark:bg-[#24201C] px-3 py-2.5 text-xs text-[#5C4630] dark:text-[#E2CBB0]">
+                        <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                        <p className="leading-relaxed">
+                          <span className="font-bold">Private note (only you see this):</span> {privateNote}
+                        </p>
+                      </div>
                     )}
 
                     {rev.wouldRecommend === true && (
@@ -546,7 +575,8 @@ export const ListerReviewsView: React.FC = () => {
                               </span>
                             </div>
                             <span className="text-[10px] text-neutral-400 dark:text-[#7D7D7D]">
-                              {rev.reply.createdAt} {rev.reply.updatedAt ? `• ${rev.reply.updatedAt}` : ''}
+                              {formatReviewDate(rev.reply.createdAt)}
+                              {rev.reply.updatedAt ? ` · Edited ${formatReviewDate(rev.reply.updatedAt)}` : ''}
                             </span>
                           </div>
                         </div>

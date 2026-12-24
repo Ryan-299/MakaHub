@@ -182,6 +182,9 @@ export default defineSchema({
     estimatedTotal: v.optional(v.number()),
     bookingRef: v.optional(v.string()), // e.g. "RNT-2041", set when confirmed
     checkedInAt: v.optional(v.number()), // BnB: when the host marked the guest as arrived
+    reviewId: v.optional(v.string()), // the review the seeker left for this stay or viewing
+    reviewPromptedAt: v.optional(v.number()), // "How was it? Leave a review." sent
+    checkInRemindedAt: v.optional(v.number()), // host reminded to mark the check-in
 
     status: v.union(
       v.literal("pending"), // waiting for the lister
@@ -230,6 +233,9 @@ export default defineSchema({
     .index("by_enquiry", ["enquiryId"])
     .index("by_status_expires", ["status", "expiresAt"])
     .index("by_available_from", ["declineReason", "availableFrom"])
+    .index("by_status_checkin", ["status", "checkIn"])
+    .index("by_status_checkout", ["status", "checkOut"])
+    .index("by_status_viewing", ["status", "viewingDate"])
     .index("by_booking_ref", ["bookingRef"]),
 
   // History of every action on a request. Rows are only ever added.
@@ -355,9 +361,28 @@ export default defineSchema({
         updatedAt: v.optional(v.string()),
       })
     ),
+    // Set on reviews left after a real stay or viewing (older reviews have none)
+    requestId: v.optional(v.string()),
+    stayKind: v.optional(v.union(v.literal("stayed"), v.literal("viewed"))),
+    stayDate: v.optional(v.string()), // "YYYY-MM-DD": check-in or viewing day
   })
     .index("by_property", ["propertyId"])
-    .index("by_author", ["authorId"]),
+    .index("by_author", ["authorId"])
+    .index("by_request", ["requestId"]),
+
+  // A guest's private note to the host. Kept out of the reviews table so it
+  // never goes to other people's phones with the public reviews.
+  reviewNotes: defineTable({
+    reviewId: v.id("reviews"),
+    propertyId: v.string(),
+    listerId: v.string(),
+    authorId: v.string(),
+    note: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
+  })
+    .index("by_review", ["reviewId"])
+    .index("by_lister", ["listerId"]),
   propertyViews: defineTable({
     propertyId: v.id("properties"),
     listerId: v.string(),

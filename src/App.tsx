@@ -251,6 +251,8 @@ export default function App() {
     isPropertiesLoading,
     selectedPropertyId,
     setSelectedPropertyId,
+    messageTab,
+    setMessageTab,
   } = useApp();
 
   // ---- Shared listing links: rentike.co.ke/p/<words>-<code> ----
@@ -550,6 +552,9 @@ export default function App() {
 
     setShowSplashScreen(false);
 
+    // Chats live in Activity, so open that side of the page.
+    setMessageTab('inbox');
+
     if (inListerInbox) {
       if (!isListerMode) switchUserMode('lister');
 
@@ -575,6 +580,7 @@ export default function App() {
     setTargetEnquiryId,
     setCurrentView,
     setShowSplashScreen,
+    setMessageTab,
   ]);
   // Scroll to top on view changes
   useEffect(() => {
@@ -623,15 +629,15 @@ export default function App() {
       'public-lister-profile': 'Lister Profile',
       'saved': 'Saved Properties',
       'profile': 'My Profile',
-      'seeker-enquiries': 'Messages',
-      'my-enquiries': 'Messages',
+      'seeker-enquiries': 'Activity',
+      'my-enquiries': 'Activity',
 
       // Lister
       'my-profile': 'My Profile',
       'lister-dashboard': 'Dashboard',
       'my-listings': 'My Listings',
       'add-property': 'Add New Listing',
-      'lister-enquiries': 'Enquiries',
+      'lister-enquiries': 'Activity',
       'lister-reviews': 'Reviews',
 
       // Shared
@@ -649,11 +655,14 @@ export default function App() {
       'admin-activity': 'Admin Activity',
     };
 
-    const pageName = pageTitles[currentView] || 'Home';
+    const isMessagesPage = ['seeker-enquiries', 'my-enquiries', 'lister-enquiries'].includes(currentView);
+    const pageName = isMessagesPage
+      ? (messageTab === 'inbox' ? 'Activity' : 'Updates')
+      : pageTitles[currentView] || 'Home';
     document.title = pageName === 'Home'
       ? 'Rentike 254 | Houses, Bedsitters & Apartments for Rent in Kenya'
       : `${pageName} — Rentike 254`;
-  }, [currentView]);
+  }, [currentView, messageTab]);
 
   // FIX: also moved above the early return (useCallback is a hook too).
   const handleSplashComplete = useCallback(() => {

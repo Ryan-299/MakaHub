@@ -1411,6 +1411,7 @@ export const setCheckedIn = mutation({
     if (!args.checkedIn) {
       if (!request.checkedInAt) return { checkedIn: false };
       if (today > to) throw new ConvexError("This stay has ended, so the check-in can't be undone.");
+      if (request.reviewId) throw new ConvexError("The guest has already reviewed this stay, so the check-in can't be undone.");
       await ctx.db.patch(request._id, { checkedInAt: undefined, updatedAt: Date.now() });
       await logEvent(ctx, request._id, host.userId, "lister", "check_in_undone");
       return { checkedIn: false };
@@ -1438,5 +1439,114 @@ export const setCheckedIn = mutation({
     });
     await notify(ctx, request.seekerId, `Welcome to ${property.name}`, plain(text), enquiryId);
     return { checkedIn: true };
+  },
+});
+
+// ===========================================================================
+// Reviews: a nudge on check-out morning, and a check-in reminder for hosts
+// ===========================================================================
+
+const hostOf = async (ctx: MutationCtx, request: RequestDoc) => {
+  const host = await ctx.db
+    .query("users")
+    .withIndex("by_userId", (q) => q.eq("userId", request.listerId))
+    .first();
+  if (!host) throw new ConvexError("The host's profile was not found.");
+  return host;
+};
+
+const firstName = (name: string): string => name.trim().split(/\s+/)[0] || name;
+
+/**
+ * Every morning: ask guests who check out today, and people who viewed a
+ * place yesterday, how it went. Only once per stay or viewing.
+ */
+export const sendReviewPrompts = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const today = kenyaToday();
+    const stays = await ctx.db
+      .query("requests")
+      .withIndex("by_status_checkout", (q) =>
+        q.eq("status", "accepted").eq("checkOut", toDateString(today))
+      )
+      .take(200);
+    const viewings = await ctx.db
+      .query("requests")
+      .withIndex("by_status_viewing", (q) =>
+        q.eq("status", "accepted").eq("viewingDate", toDateString(today - 1))
+      )
+      .take(200);
+
+    let count = 0;
+    for (const request of [...stays, ...viewings]) {
+      if (request.reviewId || request.reviewPromptedAt) continue;
+      const isStay = request.kind === "booking";
+      // A guest the host never checked in can't review, so don't ask.
+      if (isStay && !request.checkedInAt) continue;
+      try {
+        const now = Date.now();
+        await ctx.db.patch(request._id, { reviewPromptedAt: now });
+        const property = await loadProperty(ctx, request.propertyId);
+        const seeker = await seekerOf(ctx, request);
+        const host = await hostOf(ctx, request);
+        const text = isStay
+          ? "Thanks for staying! Rate your stay."
+          : "Thanks for viewing! Rate the place.";
+        const enquiryId = await postToChat(ctx, {
+          property,
+          seeker,
+          sender: host,
+          senderRole: "lister",
+          text,
+          enquiryId: request.enquiryId,
+        });
+        await notify(ctx, request.seekerId, `How was ${property.name}?`, "Leave a review.", enquiryId);
+        await logEvent(ctx, request._id, "system", "system", "review_prompted");
+        count++;
+      } catch (error) {
+        console.warn("Review prompt skipped for", String(request._id), error);
+      }
+    }
+    return { prompted: count };
+  },
+});
+
+/** Every evening: remind hosts whose guest was due today but isn't checked in yet. */
+export const remindCheckIns = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const today = toDateString(kenyaToday());
+    const due = await ctx.db
+      .query("requests")
+      .withIndex("by_status_checkin", (q) =>
+        q.eq("status", "accepted").eq("checkIn", today)
+      )
+      .take(200);
+
+    let count = 0;
+    for (const request of due) {
+      if (request.kind !== "booking" || request.checkedInAt || request.checkInRemindedAt) continue;
+      const now = Date.now();
+      await ctx.db.patch(request._id, { checkInRemindedAt: now });
+      const title = `${firstName(request.seekerName)} arrived? Check them in.`;
+      const message = `${request.propertyName}${request.bookingRef ? ` · ${request.bookingRef}` : ""}`;
+      // Pop-up on the host's phone...
+      await notify(ctx, request.listerId, title, message, request.enquiryId);
+      // ...and in Messages > System, in case notifications are off.
+      await ctx.db.insert("notifications", {
+        recipientUserId: request.listerId,
+        userId: request.listerId,
+        title,
+        message,
+        time: new Date(now).toISOString(),
+        read: false,
+        type: "system",
+        targetPropertyId: String(request.propertyId),
+        ...(request.enquiryId ? { targetEnquiryId: String(request.enquiryId) } : {}),
+      });
+      count++;
+    }
+    return { reminded: count };
   },
 });
