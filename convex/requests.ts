@@ -537,6 +537,90 @@ const notify = async (
   });
 };
 
+// ---- Emails ----------------------------------------------------------------
+// Booking and viewing emails back up the phone notification, for people who
+// haven't turned notifications on. Only the key moments are emailed:
+//   host:  a new request · the guest took the new dates
+//   guest: new dates from the host · confirmed (with the booking reference)
+// Lines can use **bold**, like the chat. The button opens the chat.
+
+type EmailContent = { subject: string; heading: string; lines: string[]; button: string };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const emailUser = async (
+  ctx: MutationCtx,
+  userId: string,
+  content: EmailContent,
+  enquiryId?: Id<"enquiries">
+) => {
+  const user = await ctx.db
+    .query("users")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .first();
+  if (!user || user.isSuspended) return;
+  // Hosts can add a contact email in their profile; it wins over the sign-in email.
+  const to = (user.contactEmail || user.email || "").trim();
+  if (!EMAIL_PATTERN.test(to)) return;
+  await ctx.scheduler.runAfter(0, internal.emails.sendActivityEmail, {
+    to,
+    firstName: user.name.trim().split(/\s+/)[0] || user.name,
+    ...content,
+    path: enquiryId ? `/?enquiryId=${encodeURIComponent(String(enquiryId))}` : "/",
+  });
+};
+
+/** "Viwanda, Kcc" (empty if the listing has no area). */
+const placeOf = (property: Doc<"properties">): string =>
+  [property.location?.estate, property.location?.subCounty].filter(Boolean).join(", ");
+
+/** "**Test Bnb** · Room 2 · Viwanda, Kcc" */
+const listingLine = (property: Doc<"properties">, unitName?: string): string =>
+  [bold(property.name), unitName, placeOf(property)].filter(Boolean).join(" · ");
+
+/** "**Monday, 18/01/2027** to **Friday, 22/01/2027** · 4 nights" */
+const stayLine = (checkIn: string, checkOut: string, nights: number): string =>
+  `${bold(formatDate(checkIn))} to ${bold(formatDate(checkOut))} · ${nights} ${nights === 1 ? "night" : "nights"}`;
+
+/** "**Thursday, 24/12/2026** · morning (8am – 12pm)" */
+const viewingLine = (date: string, slot: Slot): string => `${bold(formatDate(date))} · ${slot} (${SLOT_HOURS[slot]})`;
+
+/** The confirmation the guest or seeker keeps. */
+const confirmedEmail = (
+  property: Doc<"properties">,
+  done: {
+    kind: RequestDoc["kind"];
+    unitName?: string;
+    viewingDate?: string;
+    slot?: Slot;
+    checkIn?: string;
+    checkOut?: string;
+    nights?: number;
+    bookingRef?: string;
+  }
+): EmailContent =>
+  done.kind === "viewing"
+    ? {
+      subject: `Viewing confirmed · ${property.name}`,
+      heading: "Your viewing is confirmed",
+      lines: [
+        listingLine(property, done.unitName),
+        done.slot ? viewingLine(done.viewingDate ?? "", done.slot) : bold(formatDate(done.viewingDate ?? "")),
+        "Only pay for a house you have seen in person.",
+      ],
+      button: "Open Rentike",
+    }
+    : {
+      subject: `Booking confirmed · ${done.bookingRef ?? property.name}`,
+      heading: "Your stay is confirmed",
+      lines: [
+        listingLine(property, done.unitName),
+        stayLine(done.checkIn ?? "", done.checkOut ?? "", done.nights ?? 0),
+        `Booking reference ${bold(done.bookingRef ?? "")}. Show it at check-in.`,
+      ],
+      button: "Open Rentike",
+    };
+
 // Booking references: "RNT-" + 5 characters, without 0/O and 1/I/L so they
 // are easy to read out at the gate.
 const REF_LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -657,6 +741,20 @@ export const createViewing = mutation({
       `${seeker.name} would like to view on ${formatDate(viewingDate)} in the ${slotsText(viewingSlots)}.`,
       enquiryId
     );
+    await emailUser(
+      ctx,
+      property.lister.id,
+      {
+        subject: `Viewing request · ${property.name}`,
+        heading: `${seeker.name} wants to view ${property.name}`,
+        lines: [
+          `${bold(formatDate(viewingDate))} · ${slotsText(viewingSlots)}${unitTypeName ? ` · ${unitTypeName}` : ""}`,
+          "Answer within 48 hours, or the request closes.",
+        ],
+        button: "Answer in Rentike",
+      },
+      enquiryId
+    );
 
     return { requestId, enquiryId };
   },
@@ -734,6 +832,21 @@ export const createBooking = mutation({
       property.lister.id,
       `Booking request · ${property.name}`,
       `${seeker.name}: ${formatDate(stay.checkIn)} to ${formatDate(stay.checkOut)}, ${stay.guests} ${stay.guests === 1 ? "guest" : "guests"}${bookable.roomName ? `, ${bookable.roomName}` : ""}.`,
+      enquiryId
+    );
+    await emailUser(
+      ctx,
+      property.lister.id,
+      {
+        subject: `Booking request · ${property.name}`,
+        heading: `${seeker.name} wants to book ${property.name}`,
+        lines: [
+          stayLine(stay.checkIn, stay.checkOut, stay.nights),
+          `${stay.guests} ${stay.guests === 1 ? "guest" : "guests"} · ${ksh(stay.estimatedTotal)}${bookable.roomName ? ` · ${bookable.roomName}` : ""}`,
+          "Answer within 48 hours, or the request closes.",
+        ],
+        button: "Answer in Rentike",
+      },
       enquiryId
     );
 
@@ -822,6 +935,21 @@ export const accept = mutation({
       enquiryId: request.enquiryId,
     });
     await notify(ctx, request.seekerId, request.kind === "viewing" ? "Viewing confirmed" : "Booking confirmed", pushText, enquiryId);
+    await emailUser(
+      ctx,
+      request.seekerId,
+      confirmedEmail(property, {
+        kind: request.kind,
+        unitName: request.unitTypeName,
+        viewingDate: request.viewingDate,
+        slot: patch.confirmedSlot as Slot | undefined,
+        checkIn: request.checkIn,
+        checkOut: request.checkOut,
+        nights: request.nights,
+        bookingRef: patch.bookingRef,
+      }),
+      enquiryId
+    );
 
     return { status: "accepted" as const, bookingRef: (patch.bookingRef ?? null) as string | null };
   },
@@ -934,12 +1062,14 @@ export const suggestDates = mutation({
     const seeker = await seekerOf(ctx, request);
     let suggested: NonNullable<RequestDoc["suggested"]>;
     let text: string;
+    let emailLine: string;
 
     if (request.kind === "viewing") {
       const viewingDate = checkViewingDate(args.viewingDate ?? "");
       const viewingSlots = checkSlots((args.viewingSlots ?? []) as Slot[]);
       suggested = { viewingDate, viewingSlots };
       text = `🗓️ Can you view on ${bold(formatDate(viewingDate))} in the ${bold(slotsText(viewingSlots))} instead?`;
+      emailLine = `${bold(formatDate(viewingDate))} · ${slotsText(viewingSlots)}`;
     } else {
       const stay = await checkStay(ctx, property, request.roomTypeId, args.checkIn ?? "", args.checkOut ?? "", request.guests ?? 1, request._id);
       suggested = {
@@ -949,6 +1079,7 @@ export const suggestDates = mutation({
         estimatedTotal: stay.estimatedTotal,
       };
       text = `🗓️ Those dates are taken. How about ${bold(formatDate(stay.checkIn))} to ${bold(formatDate(stay.checkOut))} (${stay.nights} ${stay.nights === 1 ? "night" : "nights"}, ${ksh(stay.estimatedTotal)})?`;
+      emailLine = `${stayLine(stay.checkIn, stay.checkOut, stay.nights)} · ${ksh(stay.estimatedTotal)}`;
     }
 
     const now = Date.now();
@@ -969,6 +1100,17 @@ export const suggestDates = mutation({
       enquiryId: request.enquiryId,
     });
     await notify(ctx, request.seekerId, `New dates from ${property.name}`, plain(text), enquiryId);
+    await emailUser(
+      ctx,
+      request.seekerId,
+      {
+        subject: `${request.kind === "viewing" ? "New time" : "New dates"} from ${property.name}`,
+        heading: `${property.name} suggested ${request.kind === "viewing" ? "a new time" : "new dates"}`,
+        lines: [emailLine, "Accept or decline in Rentike within 48 hours."],
+        button: "Answer in Rentike",
+      },
+      enquiryId
+    );
 
     return { status: "suggested" as const };
   },
@@ -1059,6 +1201,37 @@ export const respondToSuggestion = mutation({
       enquiryId: request.enquiryId,
     });
     await notify(ctx, request.listerId, `${seeker.name} accepted your dates`, plain(text), enquiryId);
+    const done = {
+      kind: request.kind,
+      unitName: request.unitTypeName,
+      viewingDate: patch.viewingDate,
+      slot: patch.confirmedSlot as Slot | undefined,
+      checkIn: patch.checkIn,
+      checkOut: patch.checkOut,
+      nights: patch.nights,
+      bookingRef: patch.bookingRef,
+    };
+    // Host: the guest took the new dates, so it's confirmed.
+    await emailUser(
+      ctx,
+      request.listerId,
+      {
+        subject: `${request.kind === "viewing" ? "Viewing" : "Booking"} confirmed · ${property.name}`,
+        heading: `${seeker.name} accepted your ${request.kind === "viewing" ? "time" : "dates"}`,
+        lines: [
+          request.kind === "viewing"
+            ? done.slot
+              ? viewingLine(done.viewingDate ?? "", done.slot)
+              : bold(formatDate(done.viewingDate ?? ""))
+            : stayLine(done.checkIn ?? "", done.checkOut ?? "", done.nights ?? 0),
+          ...(done.bookingRef ? [`Booking reference ${bold(done.bookingRef)}`] : []),
+        ],
+        button: "Open Rentike",
+      },
+      enquiryId
+    );
+    // Guest: the confirmation to keep.
+    await emailUser(ctx, request.seekerId, confirmedEmail(property, done), enquiryId);
 
     return { status: "accepted" as const, bookingRef: (patch.bookingRef ?? null) as string | null };
   },

@@ -12,12 +12,39 @@ import {
     saveConfirmationPdf,
     type ConfirmationData,
 } from '../utils/bookingConfirmation';
+import { useFirstVisitTour } from './useFirstVisitTour';
 
 // ---------------------------------------------------------------------------
 // Booking details: the reference, guest, dates and price of one BnB stay.
 // The host checks the guest in here when they arrive ("Mark as checked in").
 // Only checked-in guests can review the BnB afterwards.
 // ---------------------------------------------------------------------------
+
+// ---- First-time tips (each set once per phone) ----------------------------
+// Hosts: the reference, checking the guest in, saving a copy.
+// Guests: the reference and saving a copy.
+const HOST_TIPS = 'rentike_tour_booking_host_v1';
+// A host who first opens a booking before check-in day gets the check-in tip later.
+const HOST_CHECKIN_TIP = 'rentike_tour_booking_checkin_v1';
+const GUEST_TIPS = 'rentike_tour_booking_guest_v1';
+
+const seenOnThisPhone = (key: string): boolean => {
+    try {
+        return window.localStorage.getItem(key) === '1';
+    } catch {
+        return true;
+    }
+};
+
+const byId = (id: string) => document.getElementById(id);
+
+const CHECK_IN_TIP = {
+    title: 'Check the guest in',
+    description: 'Match the name to their ID first. Only checked-in guests can review.',
+};
+
+// The sheet sits above the page, so the tips' dimmed background must sit above it too.
+const TIPS_ABOVE_SHEET_CSS = '.driver-overlay{z-index:10060!important}';
 
 const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
     <div className="flex items-start justify-between gap-4 px-3.5 py-2.5">
@@ -127,6 +154,49 @@ export const BookingDetailsSheet: React.FC<BookingDetailsSheetProps> = ({ reques
     };
 
     const isHost = details?.viewer === 'host';
+
+    // First-time tips, only for confirmed bookings (they have a reference).
+    const hasRef = Boolean(details && details.status === 'accepted' && details.bookingRef);
+    const canCheckInNow = Boolean(isHost && details?.canCheckIn && !details?.checkedInAt);
+    const hostTipsSeen = seenOnThisPhone(HOST_TIPS);
+
+    // The host's first tips already include check-in when it's possible, so skip the later one.
+    useEffect(() => {
+        if (!isHost || !hasRef || !canCheckInNow || hostTipsSeen) return;
+        try {
+            window.localStorage.setItem(HOST_CHECKIN_TIP, '1');
+        } catch {
+            // Storage blocked: no tips show anyway.
+        }
+    }, [isHost, hasRef, canCheckInNow, hostTipsSeen]);
+
+    useFirstVisitTour(HOST_TIPS, isHost && hasRef, () => [
+        {
+            el: byId('tour-booking-ref'),
+            popover: { title: 'Booking reference', description: 'The guest shows this when they arrive.' },
+        },
+        { el: byId('tour-booking-checkin'), popover: CHECK_IN_TIP },
+        {
+            el: byId('tour-booking-save'),
+            popover: { title: 'Keep a copy', description: 'Save the confirmation as a photo or PDF.' },
+        },
+    ]);
+
+    useFirstVisitTour(HOST_CHECKIN_TIP, isHost && hasRef && canCheckInNow && hostTipsSeen, () => [
+        { el: byId('tour-booking-checkin'), popover: CHECK_IN_TIP },
+    ]);
+
+    useFirstVisitTour(GUEST_TIPS, !isHost && hasRef, () => [
+        {
+            el: byId('tour-booking-ref'),
+            popover: { title: 'Your booking reference', description: 'Show this to the host when you arrive.' },
+        },
+        {
+            el: byId('tour-booking-save'),
+            popover: { title: 'Keep a copy', description: "Save it to your phone. It isn't a payment receipt." },
+        },
+    ]);
+
     const statusPill =
         !details
             ? null
@@ -143,6 +213,7 @@ export const BookingDetailsSheet: React.FC<BookingDetailsSheetProps> = ({ reques
             className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs p-0 sm:p-4"
             onClick={onClose}
         >
+            <style>{TIPS_ABOVE_SHEET_CSS}</style>
             <div
                 role="dialog"
                 aria-modal="true"
@@ -171,7 +242,7 @@ export const BookingDetailsSheet: React.FC<BookingDetailsSheetProps> = ({ reques
                 ) : (
                     <>
                         {/* Reference */}
-                        <div className="rounded-2xl bg-[#1E3A8A] text-[#EEF2FF] px-4 py-3.5 flex items-center justify-between gap-3">
+                        <div id="tour-booking-ref" className="rounded-2xl bg-[#1E3A8A] text-[#EEF2FF] px-4 py-3.5 flex items-center justify-between gap-3">
                             <div className="min-w-0">
                                 <p className="text-[11px] text-[#BFD0FA]">Booking reference</p>
                                 <p className="text-2xl font-bold tracking-wider select-all">
@@ -254,6 +325,7 @@ export const BookingDetailsSheet: React.FC<BookingDetailsSheetProps> = ({ reques
                                     <span>When the guest arrives, check the name against their ID, then mark them as checked in.</span>
                                 </p>
                                 <button
+                                    id="tour-booking-checkin"
                                     type="button"
                                     disabled={busy}
                                     onClick={() => void changeCheckIn(true)}
@@ -275,7 +347,7 @@ export const BookingDetailsSheet: React.FC<BookingDetailsSheetProps> = ({ reques
 
                         {confirmation && (
                             <div className="space-y-2">
-                                <div className="grid grid-cols-2 gap-2">
+                                <div id="tour-booking-save" className="grid grid-cols-2 gap-2">
                                     <button
                                         type="button"
                                         disabled={saving !== null}

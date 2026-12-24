@@ -1,8 +1,50 @@
+import { useEffect } from 'react';
 import { useFirstVisitTour, firstVisible } from './useFirstVisitTour';
+
+const HOME_TOUR = 'rentike_tour_home_v1';
+// For people who saw the home tour before the new bottom bar: only the new parts.
+const HOME_NEW_TOUR = 'rentike_tour_home_new_bar_v1';
+
+const seenOnThisPhone = (key: string): boolean => {
+    try {
+        return window.localStorage.getItem(key) === '1';
+    } catch {
+        return true;
+    }
+};
 
 // First-visit guide for the seeker home page.
 export const useHomeTour = (ready: boolean, isSignedIn: boolean): void => {
-    useFirstVisitTour('rentike_tour_home_v1', ready, () => [
+    const firstTime = !seenOnThisPhone(HOME_TOUR);
+
+    // The full tour already shows the new parts, so first-timers skip the short one.
+    useEffect(() => {
+        if (!ready || !firstTime) return;
+        try {
+            window.localStorage.setItem(HOME_NEW_TOUR, '1');
+        } catch {
+            // Storage blocked: the full tour won't show either.
+        }
+    }, [ready, firstTime]);
+
+    useFirstVisitTour(HOME_NEW_TOUR, ready && !firstTime, () => [
+        {
+            el: firstVisible('[data-tour="nav-activity"]'),
+            popover: {
+                title: 'New: Activity',
+                description: 'Your viewing and booking requests, and your chats, are all here now.',
+            },
+        },
+        {
+            el: firstVisible('[data-tour="nav-saved"]'),
+            popover: {
+                title: 'Saved moved to Profile',
+                description: 'Your saved places are in Profile now.',
+            },
+        },
+    ]);
+
+    useFirstVisitTour(HOME_TOUR, ready, () => [
         {
             el: document.getElementById('tour-search'),
             popover: {

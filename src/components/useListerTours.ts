@@ -1,8 +1,62 @@
+import { useEffect } from 'react';
 import { useFirstVisitTour, firstVisible } from './useFirstVisitTour';
+
+const DASHBOARD_TOUR = 'rentike_tour_lister_dashboard_v1';
+// For hosts who saw the dashboard tour before the new bottom bar: only the new parts.
+const DASHBOARD_NEW_TOUR = 'rentike_tour_lister_new_bar_v1';
+
+// The "Find a booking" search under Upcoming stays (BnB hosts only).
+const findBookingBox = (): HTMLElement | null => {
+    const input = firstVisible('input[placeholder^="Find a booking"]');
+    return (input?.closest('label') as HTMLElement | null) ?? input;
+};
+
+const FIND_BOOKING_TIP = {
+    title: 'Guest arriving?',
+    description: 'Search their booking reference or name here.',
+};
+
+const seenOnThisPhone = (key: string): boolean => {
+    try {
+        return window.localStorage.getItem(key) === '1';
+    } catch {
+        return true;
+    }
+};
 
 // First-visit guide for the lister dashboard.
 export const useListerDashboardTour = (ready: boolean, isBnbHost: boolean): void => {
-    useFirstVisitTour('rentike_tour_lister_dashboard_v1', ready, () => [
+    const firstTime = !seenOnThisPhone(DASHBOARD_TOUR);
+
+    // The full tour already shows the new parts, so first-timers skip the short one.
+    useEffect(() => {
+        if (!ready || !firstTime) return;
+        try {
+            window.localStorage.setItem(DASHBOARD_NEW_TOUR, '1');
+        } catch {
+            // Storage blocked: the full tour won't show either.
+        }
+    }, [ready, firstTime]);
+
+    useFirstVisitTour(DASHBOARD_NEW_TOUR, ready && !firstTime, () => [
+        { el: findBookingBox(), popover: FIND_BOOKING_TIP },
+        {
+            el: firstVisible('[data-tour="nav-lister-messages"]'),
+            popover: {
+                title: 'New: Activity',
+                description: 'Requests and chats with seekers and guests are all here now. Accept, decline or check guests in.',
+            },
+        },
+        {
+            el: firstVisible('[data-tour="nav-updates"]'),
+            popover: {
+                title: 'New: Updates',
+                description: 'Saves, ratings and comments on your listings, plus notices from Rentike.',
+            },
+        },
+    ]);
+
+    useFirstVisitTour(DASHBOARD_TOUR, ready, () => [
         {
             el: document.getElementById('btn-lister-add-property-primary'),
             popover: {
@@ -27,6 +81,7 @@ export const useListerDashboardTour = (ready: boolean, isBnbHost: boolean): void
                     : '<b>Active Listings</b>: live and visible to seekers.<br><b>Total Vacancies</b>: empty units seekers can see.<br><b>Views</b>: different seekers who opened your listings this month.<br><b>Enquiries</b>: people who messaged you.<br>Tap any card for details.',
             },
         },
+        { el: findBookingBox(), popover: FIND_BOOKING_TIP },
         {
             el: firstVisible('[data-tour="nav-listings"]'),
             popover: {
