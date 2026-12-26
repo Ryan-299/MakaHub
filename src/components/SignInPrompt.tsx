@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -33,7 +32,8 @@ const PUBLIC_VIEWS = new Set([
     'login',
     'tenant-home',
     'map-explore',
-
+    // Anyone can look at a listing. Booking, viewing, calling and saving ask for sign-in.
+    'property-detail',
 ]);
 
 export const isPublicView = (view: string) => {

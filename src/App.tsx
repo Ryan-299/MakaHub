@@ -62,6 +62,42 @@ const LoadingScreen = ({
   </div>
 );
 
+// The listing a visitor was looking at when they went to sign in, so they
+// come back to it afterwards. Kept in sessionStorage because signing in with
+// Google reloads Rentike.
+const RETURN_LISTING_KEY = 'rentike-return-listing';
+const RETURN_LISTING_MINUTES = 30;
+
+const saveReturnListing = (propertyId: string) => {
+  try {
+    sessionStorage.setItem(
+      RETURN_LISTING_KEY,
+      JSON.stringify({ propertyId, savedAt: Date.now() })
+    );
+  } catch {
+    // Storage blocked: they land on Home after signing in, as before.
+  }
+};
+
+const clearReturnListing = () => {
+  try {
+    sessionStorage.removeItem(RETURN_LISTING_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+};
+
+const readReturnListing = (): string | null => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(RETURN_LISTING_KEY) || 'null');
+    if (!saved || typeof saved.propertyId !== 'string') return null;
+    const isFresh = Date.now() - Number(saved.savedAt) < RETURN_LISTING_MINUTES * 60 * 1000;
+    return isFresh ? saved.propertyId : null;
+  } catch {
+    return null;
+  }
+};
+
 export default function App() {
   const { isLoaded, isSignedIn } = useUser();
   const isClerkHandshake =
@@ -686,9 +722,6 @@ export default function App() {
 
   // Personal screens require authentication.
   useEffect(() => {
-    // A listing opened from a shared link is open to guests.
-    if (isViewingSharedListing) return;
-
     if (isPublicView(currentView)) {
       if (!['welcome', 'login', 'signup'].includes(currentView)) {
         lastPublicViewRef.current = currentView;
@@ -712,7 +745,50 @@ export default function App() {
       openSignInPrompt(signInReasonFor(currentView));
       setCurrentView(lastPublicViewRef.current);
     }
-  }, [isSignedOut, isClerkHandshake, currentView, setCurrentView, isViewingSharedListing]);
+  }, [isSignedOut, isClerkHandshake, currentView, setCurrentView]);
+
+  // Signing in from a listing brings the visitor back to that same listing.
+  useEffect(() => {
+    // Google sign-in is still finishing: keep the saved listing.
+    if (isClerkHandshake || window.location.pathname === '/sso-callback') return;
+
+    if (isSignedOut) {
+      if (currentView === 'login' || currentView === 'signup') {
+        if (lastPublicViewRef.current === 'property-detail' && selectedPropertyId) {
+          saveReturnListing(selectedPropertyId);
+        }
+      } else if (currentView !== 'welcome') {
+        // They went back to browsing without signing in.
+        clearReturnListing();
+      }
+      return;
+    }
+
+    if (!isSignedIn || !currentUser || isPropertiesLoading) return;
+
+    if (currentView === 'tenant-home') {
+      const propertyId = readReturnListing();
+      clearReturnListing();
+      if (propertyId && properties.some((item) => item.id === propertyId)) {
+        setSelectedPropertyId(propertyId);
+        setCurrentView('property-detail');
+      }
+    } else if (currentView === 'lister-dashboard' || currentView === 'admin-dashboard') {
+      // Hosts and admins go to their own dashboard.
+      clearReturnListing();
+    }
+  }, [
+    isClerkHandshake,
+    isSignedOut,
+    isSignedIn,
+    currentUser,
+    currentView,
+    selectedPropertyId,
+    isPropertiesLoading,
+    properties,
+    setSelectedPropertyId,
+    setCurrentView,
+  ]);
 
   // Authentication and onboarding screens shown inside the popup.
   const authModalViews = [
@@ -1053,7 +1129,7 @@ export default function App() {
       <ShareSheet />
 
       {isAuthModalView && (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[10010] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
           <div className="relative w-full max-w-[700px]">
 
 
